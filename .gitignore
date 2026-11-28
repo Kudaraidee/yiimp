@@ -10,6 +10,7 @@ stratum/third_party/randomx/build/
 stratum/third_party/randomx/librandomx.a
 bin/blocknotify
 bin/blocknotify-dcr
+bin/gethethsig
 stratum/config/
 log/
 *.log

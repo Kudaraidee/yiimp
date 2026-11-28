@@ -53,6 +53,15 @@ defined('YIIMP_FEES_EXCHANGE') or define('YIIMP_FEES_EXCHANGE', 2);            /
 defined('YIIMP_PAYMENTS_FREQ') or define('YIIMP_PAYMENTS_FREQ', 3 * 60 * 60); // seconds between payout cycles
 defined('YIIMP_PAYMENTS_MINI') or define('YIIMP_PAYMENTS_MINI', 0.001);        // minimum payout amount (BTC)
 
+// GETH-family payouts are signed locally from an Ethereum V3 keystore.
+// gethethsig never prints the private key and only emits a raw transaction.
+defined('YIIMP_GETH_SIGNER_BIN')    or define('YIIMP_GETH_SIGNER_BIN',    '/home/codex/yiimp/bin/gethethsig');
+defined('YIIMP_GETH_KEYSTORE_DIR')  or define('YIIMP_GETH_KEYSTORE_DIR',  '/home/codex/yiimp-runtime/config/larissa-wallet/keystore');
+defined('YIIMP_GETH_PASSWORD_FILE') or define('YIIMP_GETH_PASSWORD_FILE', '/home/codex/yiimp-runtime/config/larissa-wallet/password.txt');
+defined('YIIMP_GETH_GAS_LIMIT')     or define('YIIMP_GETH_GAS_LIMIT',     21000); // plain native transfer
+// defined('YIIMP_GETH_KEYSTORE_FILE') or define('YIIMP_GETH_KEYSTORE_FILE', '/path/to/UTC--...');
+// defined('YIIMP_GETH_GAS_PRICE')     or define('YIIMP_GETH_GAS_PRICE',     1000000000);
+
 // ── Features ──────────────────────────────────────────────────────────────────
 // For USDT accounting (payout_quote=USDT), set this to true and apply
 // sql/2026-11-24-autoexchange-usdt-phase1.sql. Trading/payout jobs stay off.
