@@ -789,13 +789,20 @@ class WalletRPC {
 					if ($block) {
 						$mapped = $this->ethExplorerBlock($block);
 						$this->error = NULL;
+						$conf = (int) arraySafeVal($mapped, 'confirmations', 0);
+						// Parallax/XHash chains defer the coinbase reward by
+						// mature_blocks (100 on LAX). With no configured value,
+						// keep the old `generate` response so the normal
+						// auto-calibration path can still set mature_blocks.
+						$maturity = (int) ($this->coin ? $this->coin->mature_blocks : 0);
+						$category = ($maturity > 0 && $conf < $maturity) ? 'immature' : 'generate';
 						return array(
 							'txid' => $txid,
 							'blockhash' => $txid,
 							'time' => arraySafeVal($mapped, 'time', 0),
-							'confirmations' => arraySafeVal($mapped, 'confirmations', 0),
+							'confirmations' => $conf,
 							'details' => array(array(
-								'category' => 'generate',
+								'category' => $category,
 								// Yii AR exposes columns via __get, so arraySafeVal() cannot see them.
 								'amount' => (double) ($this->coin ? $this->coin->reward : 0),
 							)),

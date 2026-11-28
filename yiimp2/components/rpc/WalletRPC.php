@@ -1064,13 +1064,21 @@ class WalletRPC
                         if ($block) {
                             $mapped = $this->ethExplorerBlock($block);
                             $this->error = null;
+                            $conf = (int) ($mapped['confirmations'] ?? 0);
+                            // Keep the reward immature until the chain's
+                            // coinbase maturity is reached, otherwise earnings
+                            // are credited before the node can spend them.
+                            // No configured value means let the normal
+                            // auto-calibration path decide mature_blocks.
+                            $maturity = (int) ($this->coin->mature_blocks ?? 0);
+                            $category = ($maturity > 0 && $conf < $maturity) ? 'immature' : 'generate';
                             return [
                                 'txid'          => $txid,
                                 'blockhash'     => $txid,
                                 'time'          => (int) ($mapped['time'] ?? 0),
-                                'confirmations' => (int) ($mapped['confirmations'] ?? 0),
+                                'confirmations' => $conf,
                                 'details'       => [[
-                                    'category' => 'generate',
+                                    'category' => $category,
                                     'amount'   => (float) ($this->coin->reward ?? 0),
                                 ]],
                             ];
