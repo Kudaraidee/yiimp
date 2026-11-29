@@ -111,6 +111,9 @@ struct YAAMP_JOB_TEMPLATE
 	// Scash RandomX epoch duration reported by getblocktemplate (seconds).
 	uint64_t rx_epoch_duration;
 
+	// Veil sha256d header from getblocktemplate (sharpcheader, 160 hex).
+	char veil_header[161];
+
 	// Ethash / Etchash work from eth_getWork (0x-prefixed big endian hashes).
 	char eth_header[80];
 	char eth_seed[80];

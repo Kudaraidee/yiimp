@@ -656,6 +656,9 @@ bool client_submit(YAAMP_CLIENT *client, json_value *json_params)
 	if (is_nebhash)
 		return nebhash_submit(client, json_params);
 
+	if (is_sha256dv)
+		return sha256dv_submit(client, json_params);
+
 	if (is_eth)
 	{
 		if (client->is_xhash_kawpow)
@@ -788,6 +791,12 @@ bool client_submit(YAAMP_CLIENT *client, json_value *json_params)
 		// dont allow algos permutations change over time (can lead to different speeds)
 		if (!g_allow_rolltime) {
 			client_submit_error(client, job, 23, "Invalid ntime (rolling not allowed)", extranonce2, ntime, nonce);
+			return true;
+		}
+		// Odo: ntime picks the cipher; keep shares in the epoch of their job
+		if (!strcmp(g_stratum_algo, "odo") && strtoul(ntime, NULL, 16) / ODO_SHAPECHANGE_INTERVAL
+				!= strtoul(templ->ntime, NULL, 16) / ODO_SHAPECHANGE_INTERVAL) {
+			client_submit_error(client, job, 23, "Invalid ntime (odo epoch)", extranonce2, ntime, nonce);
 			return true;
 		}
 	}

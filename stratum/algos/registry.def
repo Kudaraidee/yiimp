@@ -19,6 +19,7 @@ ALGO("argon2d16000", argon2d16000_hash, 0x10000, 0, STD, 0) // Argon2d16000 Impl
 ALGO("astralhash", astralhash_hash, 0x100, 0, STD, 0)
 ALGO("balloon", balloon_hash, 1, 0, STD, 0)
 ALGO("bastion", bastion_hash, 1, 0, STD, 0)
+ALGO("bc3hash", bc3hash_hash, 1, 0, STD, 0) // Bitcoin III from block 64360
 ALGO("bcd", bcd_hash, 1, 0, STD, 0)
 ALGO("bitcore", timetravel10_hash, 0x100, 0, STD, ALGO_NO_ROLLTIME)
 ALGO("blake", blake_hash, 1, 0, STD, 0)
@@ -87,6 +88,7 @@ ALGO("nebhash", sha256_double_hash, 1, 0, NEB, 0)
 ALGO("neoscrypt", neoscrypt_hash, 0x10000, 0, STD, 0)
 ALGO("neoscrypt-xaya", neoscrypt_hash, 0x10000, 0, STD, 0)
 ALGO("nist5", nist5_hash, 1, 0, STD, 0)
+ALGO("odo", odo_hash, 1, 0, STD, 0) // DigiByte odo
 ALGO("pawelhash", pawelhash_hash, 0x100, 0, STD, 0)
 ALGO("penta", penta_hash, 1, 0, STD, 0)
 ALGO("phi", phi_hash, 1, 0, STD, 0)
@@ -109,8 +111,10 @@ ALGO("sha256", sha256_double_hash, 1, 0, STD, 0)
 ALGO("sha256d", sha256_double_hash, 1, 0, STD, 0)
 ALGO("sha256dt", sha256dt_hash, 1, 0, STD, 0)
 ALGO("sha256csm", sha256csm_hash, 1, 0, STD, 0)
+ALGO("sha256dv", sha256_double_hash, 1, 0, STD, ALGO_NO_ROLLTIME) // Veil sha256d, own notify/submit
 ALGO("sha256t", sha256t_hash, 1, 0, STD, 0) // sha256 3x
 ALGO("sha3d", sha3d_hash, 1, sha3d_hash_hex, STD, 0)
+ALGO("sha3t", sha3t_hash, 1, 0, STD, 0)
 ALGO("sha512256d", sha512_256_double_hash, 1, 0, STD, 0)
 ALGO("sib", sib_hash, 1, 0, STD, 0)
 ALGO("skydoge", skydoge_hash, 1, 0, STD, 0) /* Skydoge */
@@ -124,6 +128,7 @@ ALGO("tribus", tribus_hash, 1, 0, STD, 0)
 ALGO("vanilla", blakecoin_hash, 1, 0, STD, 0)
 ALGO("veltor", veltor_hash, 1, 0, STD, 0)
 ALGO("velvet", velvet_hash, 0x10000, 0, STD, 0)
+ALGO("verthash", verthash_hash, 0x100, 0, STD, 0)
 ALGO("vitalium", vitalium_hash, 1, 0, STD, 0)
 ALGO("x11", x11_hash, 1, 0, STD, 0)
 ALGO("x11evo", x11evo_hash, 1, 0, STD, ALGO_NO_ROLLTIME)
@@ -161,6 +166,7 @@ ALGO("yespowerR16", yespowerR16_hash, 0x10000, 0, STD, 0)
 ALGO("yespowerRES", yespowerRES_hash, 0x10000, 0, STD, 0) //Resistanse[RES]
 ALGO("yespowerSUGAR", yespowerSUGAR_hash, 0x10000, 0, STD, 0) //Sugarchain[SUGAR]
 ALGO("yespowerTIDE", yespowerTIDE_hash, 0x10000, 0, STD, 0) //Tidecoin[TDC]
+ALGO("yespowerSMT", yespowerSMT_hash, 0x10000, 0, STD, 0) //Smartiecoin[SMT]
 ALGO("yespowerURX", yespowerURX_hash, 0x10000, 0, STD, 0) //UraniumX[URX]
 ALGO("yespowerMGPC", yespowerMGPC_hash, 0x10000, 0, STD, 0) //Magpiecoin[MGPC]
 ALGO("yespowerARWN", yespowerARWN_hash, 0x10000, 0, STD, 0) //Arowanacoin[ARWN]
@@ -168,4 +174,5 @@ ALGO("yespowerADVC", yespowerADVC_hash, 0x10000, 0, STD, 0)
 ALGO("whirlcoin", whirlpool_hash, 1, sha256_hash_hex, STD, 0) /* old sha merkleroot */
 ALGO("whirlpool", whirlpool_hash, 1, 0, STD, 0) /* sha256d merkleroot */
 ALGO("whirlpoolx", whirlpoolx_hash, 1, 0, STD, 0)
+ALGO("whirlpoolx2", whirlpoolx2_hash, 1, 0, STD, 0)
 ALGO("zr5", zr5_hash, 1, 0, STD, 0)

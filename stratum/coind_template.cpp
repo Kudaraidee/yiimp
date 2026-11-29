@@ -290,6 +290,17 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 		return work_templ;
 	}
 
+	if (is_sha256dv)
+	{
+		YAAMP_JOB_TEMPLATE *veil_templ = new YAAMP_JOB_TEMPLATE();
+		if (!sha256dv_build_template(coind, veil_templ))
+		{
+			delete veil_templ;
+			return NULL;
+		}
+		return veil_templ;
+	}
+
 	if(coind->usememorypool)
 		return coind_create_template_memorypool(coind);
 
@@ -327,6 +338,13 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
        debuglog("%s mweb enabled\n", coind->symbol);
        } 
 
+	// DigiByte: the algo is the second getblocktemplate argument
+	if (!strcmp(g_stratum_algo, "odo")) {
+		size_t n = strlen(params);
+		const char *add = n == 2 ? "{},\"odo\"]" : ",\"odo\"]";
+		if (n >= 2 && params[n - 1] == ']' && n - 1 + strlen(add) < sizeof(params))
+			memcpy(params + n - 1, add, strlen(add) + 1);
+	}
 
 	json_value *json = rpc_call(&coind->rpc, "getblocktemplate", params, coind);
 	if(!json || json_is_null(json))
@@ -749,10 +767,11 @@ bool coind_create_job(YAAMP_COIND *coind, bool force)
 
 	if(	!force && job_last && job_last->templ && job_last->templ->created + 45 > time(NULL) &&
 		(is_eth ? same_eth_work :
+		(is_sha256dv ? job_last->templ->veil_header[0] && !strcmp(templ->veil_header, job_last->templ->veil_header) :
 		(is_nebhash ? same_neb_work :
 		(templ->height == job_last->templ->height &&
 		templ->txcount == job_last->templ->txcount &&
-		strcmp(templ->coinb2, job_last->templ->coinb2) == 0))))
+		strcmp(templ->coinb2, job_last->templ->coinb2) == 0)))))
 	{
 //		debuglog("coind_create_job %s %d same template %x \n", coind->name, coind->height, coind->job->id);
 		for(int i=0; i<templ->auxs_size; i++) {

@@ -1,3 +1,4 @@
+gbt_params=
 version=06000000
 nbits=1a1b2c3d
 ntime=00b95569

@@ -13,7 +13,7 @@ LDLIBS+=-lmysqlclient -lcurl
 SOURCES=stratum.cpp db.cpp coind.cpp coind_aux.cpp coind_template.cpp coind_submit.cpp util.cpp list.cpp uint256.cpp arith_uint256.cpp utilstrencodings.cpp \
 	rpc.cpp job.cpp job_send.cpp job_core.cpp merkle.cpp share.cpp socket.cpp tls.cpp coinbase.cpp \
 	client.cpp client_submit.cpp client_core.cpp client_difficulty.cpp remote.cpp remote_template.cpp \
-	user.cpp object.cpp json.cpp base58.cpp humanize_number.cpp
+	user.cpp object.cpp json.cpp base58.cpp humanize_number.cpp protocol/veil/sha256dv.cpp
 PP=algos/progpow
 SOURCES_KAWPOW=$(PP)/lib/keccak/keccak.c $(PP)/lib/keccak/keccakf800.c $(PP)/lib/keccak/keccakf1600.c $(PP)/lib/ethash/primes.c 	$(PP)/lib/ethash/ethash.cpp $(PP)/kawpow/lib/progpow.cpp $(PP)/kawpow/hash.cpp protocol/kawpow/kawpow.cpp 	$(PP)/firopow/lib/progpow.cpp $(PP)/firopow/overrides.cpp $(PP)/firopow/hash.cpp 	$(PP)/phihash/lib/progpow.cpp $(PP)/phihash/hash.cpp 	$(PP)/meowpow/lib/progpow.cpp $(PP)/meowpow/hash.cpp 	$(PP)/evrprogpow/lib/progpow.cpp $(PP)/evrprogpow/hash.cpp
 SOURCES_MERAKI_C=$(PP)/meraki/lib/keccak/keccak.c

@@ -8,6 +8,7 @@
 #include "../stratum.h"
 
 char g_rpc_fixture_dir[1024] = ".";
+char g_rpc_gbt_params[1024];	// params of the last getblocktemplate call
 
 bool rpc_connected(YAAMP_RPC *rpc) { return true; }
 bool rpc_connect(YAAMP_RPC *rpc) { return true; }
@@ -20,6 +21,8 @@ int rpc_flush(YAAMP_RPC *rpc) { return 0; }
 json_value *rpc_call(YAAMP_RPC *rpc, char const *method, char const *params, YAAMP_COIND *coind)
 {
 	char path[2048];
+	if (!strcmp(method, "getblocktemplate"))
+		snprintf(g_rpc_gbt_params, sizeof(g_rpc_gbt_params), "%s", params ? params : "");
 	snprintf(path, sizeof(path), "%s/%s.json", g_rpc_fixture_dir, method);
 
 	FILE *f = fopen(path, "rb");

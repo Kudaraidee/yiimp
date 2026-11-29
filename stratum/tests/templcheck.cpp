@@ -26,6 +26,7 @@
 #include "../stratum.h"
 
 extern char g_rpc_fixture_dir[1024];
+extern char g_rpc_gbt_params[1024];
 
 // The coinbase script embeds time(NULL); pin it so the output is a stable
 // golden master. Defined in the executable, it takes precedence over libc's.
@@ -192,6 +193,8 @@ int main(int argc, char **argv)
 	}
 
 	char num[64];
+	print_field("gbt_params", g_rpc_gbt_params);
+	if (templ->veil_header[0]) print_field("veil_header", templ->veil_header);
 	print_field("version", templ->version);
 	print_field("nbits", templ->nbits);
 	print_field("ntime", templ->ntime);

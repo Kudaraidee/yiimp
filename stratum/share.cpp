@@ -142,7 +142,7 @@ YAAMP_SHARE *share_find(int jobid, char *extranonce2, char *ntime, char *nonce, 
 
 		if(	share->jobid == jobid &&
 			!strcmp(share->extranonce2, extranonce2) && !strcmp(share->ntime, ntime) &&
-			!strcmp(share->nonce, nonce) && !strcmp(share->nonce1, nonce1))
+			!strcmp(share->nonce, nonce) && (!nonce1 || !strcmp(share->nonce1, nonce1)))
 		{
 			g_list_share.Leave();
 			return share;

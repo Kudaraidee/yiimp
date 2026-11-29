@@ -1,4 +1,5 @@
 00:00:00: TLTC mweb enabled
+gbt_params=[{"rules":["segwit","mweb"]}]
 version=20000000
 nbits=17030ecd
 ntime=6955b900

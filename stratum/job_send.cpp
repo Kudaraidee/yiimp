@@ -212,6 +212,8 @@ static const char *job_notify_buffer(YAAMP_JOB *job, YAAMP_CLIENT *client, char 
 		ethash_job_mining_notify_buffer(job, client, buffer);
 	else if (is_progpow)
 		kawpow_job_mining_notify_buffer(job, client, buffer, gen);
+	else if (is_sha256dv)
+		sha256dv_job_mining_notify_buffer(job, client, buffer, gen);
 	else if (is_homescrypt && homescrypt_uses_header_notify(client))
 		homescrypt_job_mining_notify_buffer(job, client, buffer);
 	else

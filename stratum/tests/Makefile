@@ -90,13 +90,14 @@ TEMPLCHECK := $(OUT)/templcheck
 XHASHCHECK := $(OUT)/xhashcheck
 PPCHECK    := $(OUT)/progpowcheck
 GETHCHECK  := $(OUT)/gethcheck
+VEILCHECK  := $(OUT)/sha256dvcheck
 STRATUM    := $(OUT)/stratum
 
 .PHONY: all tools libs check vectors hardened asan warnings clean \
-        check-hash check-ref check-templ check-xhash check-progpow check-geth overflow
+        check-hash check-ref check-templ check-xhash check-progpow check-geth check-sha256dv check-verthash overflow
 .DEFAULT_GOAL := check
 
-all tools: $(HASHCHECK) $(TEMPLCHECK) $(XHASHCHECK) $(PPCHECK) $(GETHCHECK)
+all tools: $(HASHCHECK) $(TEMPLCHECK) $(XHASHCHECK) $(PPCHECK) $(GETHCHECK) $(VEILCHECK)
 
 libs:
 	$(MAKE) -C $(TOP) libs
@@ -126,6 +127,9 @@ $(PPCHECK): $(OUT)/tests/progpowcheck.o $(OBJ_NOMAIN) $(OBJ_CORE) | libs
 $(GETHCHECK): $(OUT)/tests/gethcheck.o $(OBJ_NOMAIN) $(OBJ_CORE) | libs
 	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
 
+$(VEILCHECK): $(OUT)/tests/sha256dvcheck.o $(OBJ_NOMAIN) $(OBJ_CORE) | libs
+	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
+
 $(TEMPLCHECK): $(OUT)/tests/templcheck.o $(OUT)/tests/rpc_mock.o $(OBJ_NOMAIN) $(filter-out $(OBJ_RPC),$(OBJ_CORE)) | libs
 	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
 
@@ -142,7 +146,7 @@ $(STRATUM): $(OBJ_MAIN) $(OBJ_CORE) | libs
 FIXTURES := $(sort $(dir $(wildcard fixtures/*/coind.conf)))
 OVERFLOW := $(sort $(dir $(wildcard overflow/*/coind.conf)))
 
-check: check-ref check-hash check-templ check-xhash check-progpow check-geth overflow
+check: check-ref check-hash check-templ check-xhash check-progpow check-geth check-sha256dv check-verthash overflow
 
 check-ref: $(HASHCHECK)
 	$(HASHCHECK) --reference vectors/reference.txt
@@ -168,6 +172,13 @@ check-progpow: $(PPCHECK)
 
 check-geth: $(GETHCHECK)
 	$(GETHCHECK)
+
+check-sha256dv: $(VEILCHECK)
+	$(VEILCHECK)
+
+check-verthash: $(HASHCHECK)
+	@if [ -z "$(VERTHASH_DATA)" ]; then echo "verthash: skipped, VERTHASH_DATA not set"; \
+	else $(HASHCHECK) --reference vectors/verthash.txt --verthash-data "$(VERTHASH_DATA)"; fi
 
 # golden masters from the current code; review `git diff` before committing
 vectors: $(HASHCHECK) $(TEMPLCHECK) $(PPCHECK)
