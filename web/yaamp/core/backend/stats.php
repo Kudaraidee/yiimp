@@ -25,6 +25,30 @@ function BackendStatsUpdate()
 	// todo: cleanup could be done once per day or week...
 	dborun("DELETE FROM hashstats WHERE IFNULL(hashrate,0) = 0 AND IFNULL(earnings,0) = 0");
 
+	// Backfill hourly earnings from recorded blocks. The live loop below only
+	// credits blocks to the hour in which it runs, so a delayed cron pass (or a
+	// block imported after the fact) can leave the block's own hour at NULL.
+	// Re-apply the 30-day block history to hourly rows that still have no
+	// earnings; never overwrite a value already recorded by the live loop.
+	$backfillNow = time();
+	$backfill = dbolist(
+		"SELECT algo, FLOOR(time/3600)*3600 AS tm, SUM(amount*price) AS earnings ".
+		"FROM blocks WHERE time >= :since AND time <= :now AND category!='orphan' ".
+		"GROUP BY algo, tm HAVING earnings > 0",
+		array(':since' => $backfillNow - 30 * 24 * 3600, ':now' => $backfillNow)
+	);
+	foreach ($backfill as $item) {
+		dborun(
+			"UPDATE hashstats SET earnings=:earnings ".
+			"WHERE algo=:algo AND time=:tm AND IFNULL(earnings,0)=0",
+			array(
+				':earnings' => bitcoinvaluetoa($item['earnings']),
+				':algo'     => $item['algo'],
+				':tm'       => (int) $item['tm'],
+			)
+		);
+	}
+
 	//////////////////////////////////////////////////////////////////////////////////////////////////////
 	// long term stats
 

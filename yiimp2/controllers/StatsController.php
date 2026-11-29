@@ -83,13 +83,13 @@ class StatsController extends BaseController
         $dtMax = max(time() - $hour, (int) $dbMax);
 
         // Aggregate stats per period (cached 5 min each).
-        // Bump the key suffix so old unfiltered values are not reused.
+        // Bump the key suffix whenever earning values are reprocessed.
         $fetchRow = fn(int $since) => $this->fetchStatsRow($algo, $since);
 
         $rows = [
-            1 => $cache->getOrSet("stats_col1-v2-{$algo}", fn() => $fetchRow($dtMax - 2 * $days), 300) ?: [],
-            2 => $cache->getOrSet("stats_col2-v2-{$algo}", fn() => $fetchRow($dtMax - 7 * $days), 300) ?: [],
-            3 => $cache->getOrSet("stats_col3-v2-{$algo}", fn() => $fetchRow($dtMax - 30 * $days), 300) ?: [],
+            1 => $cache->getOrSet("stats_col1-v3-{$algo}", fn() => $fetchRow($dtMax - 2 * $days), 300) ?: [],
+            2 => $cache->getOrSet("stats_col2-v3-{$algo}", fn() => $fetchRow($dtMax - 7 * $days), 300) ?: [],
+            3 => $cache->getOrSet("stats_col3-v3-{$algo}", fn() => $fetchRow($dtMax - 30 * $days), 300) ?: [],
         ];
 
         $daysByPeriod = [1 => 2, 2 => 7, 3 => 30];

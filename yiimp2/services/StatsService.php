@@ -51,6 +51,30 @@ class StatsService
         $db->createCommand("DELETE FROM workers WHERE pid NOT IN (SELECT pid FROM stratums)")->execute();
         $db->createCommand("DELETE FROM hashstats WHERE IFNULL(hashrate,0)=0 AND IFNULL(earnings,0)=0")->execute();
 
+        // Backfill hourly earnings from recorded blocks. The live loop below
+        // only credits blocks to the hour in which it runs, so a delayed pass
+        // (or a block imported after the fact) can leave the block's own hour
+        // at NULL. Re-apply the 30-day block history to hourly rows that still
+        // have no earnings; never overwrite a value recorded by the live loop.
+        $backfills = $db->createCommand(
+            "SELECT algo, FLOOR(time/3600)*3600 AS tm, SUM(amount*price) AS earnings " .
+            "FROM blocks WHERE time >= :since AND time <= :now AND category!='orphan' " .
+            "GROUP BY algo, tm HAVING earnings > 0",
+            [':since' => $now - 30 * 86400, ':now' => $now]
+        )->queryAll();
+
+        foreach ($backfills as $item) {
+            $db->createCommand(
+                "UPDATE hashstats SET earnings=:earnings " .
+                "WHERE algo=:algo AND time=:tm AND IFNULL(earnings,0)=0",
+                [
+                    ':earnings' => Yii::$app->ConversionUtils->bitcoinvaluetoa((float) $item['earnings']),
+                    ':algo'     => $item['algo'],
+                    ':tm'       => (int) $item['tm'],
+                ]
+            )->execute();
+        }
+
         // ------------------------------------------------------------------ //
         // Long-term stats: one row per (hour bucket × algo) in hashstats
 
