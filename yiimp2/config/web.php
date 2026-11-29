@@ -25,6 +25,26 @@ else {
 $params = require __DIR__ . '/params.php';
 $db = require __DIR__ . '/db.php';
 
+// The cookie signing key is a secret. Load it from the environment or a
+// runtime-only file; never keep the value in source control.
+$cookieValidationKey = getenv('YIIMP_COOKIE_VALIDATION_KEY');
+if (!$cookieValidationKey) {
+    $cookieKeyFile = defined('YIIMP_COOKIE_KEY_FILE')
+        ? YIIMP_COOKIE_KEY_FILE
+        : getenv('YIIMP_COOKIE_KEY_FILE');
+    if (!$cookieKeyFile) {
+        $cookieKeyFile = '/etc/yiimp/cookie-validation.key';
+    }
+    if ($cookieKeyFile && is_readable($cookieKeyFile)) {
+        $cookieValidationKey = trim(file_get_contents($cookieKeyFile));
+    }
+}
+if (!$cookieValidationKey) {
+    throw new RuntimeException(
+        'Missing cookie validation key. Set YIIMP_COOKIE_VALIDATION_KEY or YIIMP_COOKIE_KEY_FILE.'
+    );
+}
+
 if ((defined('YIIMP_MEMCACHE_HOST')) && (YIIMP_MEMCACHE_HOST != '')) {
     $cache_config = [
             'class' => 'yii\caching\MemCache',
@@ -68,8 +88,7 @@ $config = [
     ],
     'components' => [
         'request' => [
-            // !!! insert a secret key in the following (if it is empty) - this is required by cookie validation
-            'cookieValidationKey' => 'YlmPlD1AbsvqCV3LLXoSvOJNhBcIAZEq',
+            'cookieValidationKey' => $cookieValidationKey,
         ],
         'cache' => $cache_config,
         'user' => [
