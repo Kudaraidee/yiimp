@@ -66,17 +66,21 @@ class ConversionUtils extends Component
 
 	/**
 	 * Convert a wallet-reported block difficulty to the scale used by
-	 * stratum share difficulties. Lumenite Core computes getdifficulty()
-	 * against powlimit 0x3ffff << 224, while shares and coins.difficulty use
-	 * the usual compact scale (0xffff << 208). Without this conversion the
-	 * effort for low-difficulty HomeScrypt blocks is reported as 0 / N/A.
+	 * stratum share difficulties. Older Lumenite releases reported
+	 * getdifficulty() against powlimit 0x3ffff << 224, while shares use the
+	 * compact scale (0xffff << 208). Current Lumenite Core already reports
+	 * the compact/yiimp scale, so only rescale the legacy large values;
+	 * otherwise HomeScrypt effort reads as tens of millions of percent.
 	 */
 	public function block_difficulty_for_shares($coin, $difficulty)
 	{
+		$difficulty = (float) $difficulty;
 		if (($coin->algo ?? '') === 'homescrypt') {
-			return (float) $difficulty * 65535.0 / (262143.0 * 65536.0);
+			if ($difficulty >= 1.0)
+				return $difficulty * 65535.0 / (262143.0 * 65536.0);
+			return $difficulty;
 		}
-		return (float) $difficulty;
+		return $difficulty;
 	}
 
 	public function htoi($s)

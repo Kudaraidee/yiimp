@@ -55,15 +55,20 @@ function hash_to_difficulty($coin, $hash)
 	return target_to_diff($target);
 }
 
-// Lumenite Core reports getdifficulty() against powlimit 0x3ffff << 224,
-// while stratum share difficulties use 0xffff << 208. Rescale before
-// comparing the two, otherwise HomeScrypt effort is always ~0 / N/A.
+// Older Lumenite releases reported getdifficulty() against powlimit
+// 0x3ffff << 224, so those block difficulties need rescaling to yiimp's
+// share scale (0xffff << 208). Current Lumenite Core already reports the
+// compact/yiimp scale (LMT is ~0.0004), and applying the legacy conversion
+// again makes effort read as tens of millions of percent.
 function block_difficulty_for_shares($coin, $difficulty)
 {
+	$difficulty = (float) $difficulty;
 	if ($coin->algo == 'homescrypt') {
-		return (float) $difficulty * 65535.0 / (262143.0 * 65536.0);
+		if ($difficulty >= 1.0)
+			return $difficulty * 65535.0 / (262143.0 * 65536.0);
+		return $difficulty;
 	}
-	return (float) $difficulty;
+	return $difficulty;
 }
 
 function htoi($s)
