@@ -223,6 +223,11 @@ void kawpow_block(YAAMP_CLIENT* client, YAAMP_JOB* job, YAAMP_JOB_TEMPLATE *temp
         } else {
             debuglog("*** REJECTED :( %s block %d %d txs\n", coind->name, templ->height, templ->txcount);
             rejectlog("REJECTED %s block %d\n", coind->symbol, templ->height);
+            // Temporary Meraki capture: Telestai rejects a submitted block with
+            // "Block decode failed" but does not log the offending hex. Keep
+            // this behind DEBUGLOG:hash so other coins/services are unaffected.
+            if (is_meraki && g_debuglog_hash)
+                debuglog("REJECTED TLS block hex %s\n", block.c_str());
         }
     }
 }
