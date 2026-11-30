@@ -31,7 +31,7 @@ double homescrypt_wire_difficulty(const YAAMP_CLIENT *client, double difficulty)
 }
 
 static void homescrypt_standard_header_ex(YAAMP_JOB_VALUES *values, YAAMP_JOB_TEMPLATE *templ,
-	const YAAMP_CLIENT *client, const char *ntime, const char *nonce)
+	const char *ntime, const char *nonce)
 {
 	unsigned char coinbase_bin[1024];
 	binlify(coinbase_bin, values->coinbase);
@@ -51,15 +51,13 @@ static void homescrypt_standard_header_ex(YAAMP_JOB_VALUES *values, YAAMP_JOB_TE
 	// merkle_with_first() already returns the internal-order root used in the
 	// serialized header (verified against Lumenite block 45420).
 
-	// gpuminer is xmrig-derived: the submitted nonce is the big-endian hex
-	// form of a 32-bit counter, so the header needs its bytes reversed.
-	char nonce_le[16] = {0};
-	const char *header_nonce = nonce;
-	if (homescrypt_uses_gpuminer_job(client))
-	{
-		reverse_hex32(nonce_le, nonce);
-		header_nonce = nonce_le;
-	}
+	// Standard Stratum miners submit the nonce in the opposite byte order
+	// from the serialized header: ccminer sends the little-endian hex of its
+	// counter, while xmrig-derived gpuminer sends the big-endian hex. In both
+	// cases reversing the four bytes reproduces the 32-bit nonce word the
+	// miner actually hashed.
+	char header_nonce[16] = {0};
+	reverse_hex32(header_nonce, nonce);
 
 	sprintf(values->header, "%s%s%s%s%s%s", version, prevhash_le,
 		merkleroot.c_str(), ntime_le, nbits_le, header_nonce);
@@ -72,9 +70,9 @@ static void homescrypt_standard_header_ex(YAAMP_JOB_VALUES *values, YAAMP_JOB_TE
 }
 
 static void homescrypt_standard_header(YAAMP_JOB_VALUES *values, YAAMP_JOB_TEMPLATE *templ,
-	const YAAMP_CLIENT *client, const char *ntime, const char *nonce)
+	const char *ntime, const char *nonce)
 {
-	homescrypt_standard_header_ex(values, templ, client, ntime, nonce);
+	homescrypt_standard_header_ex(values, templ, ntime, nonce);
 }
 
 
@@ -835,7 +833,7 @@ bool client_submit(YAAMP_CLIENT *client, json_value *json_params)
 			return true;
 		}
 		if (is_homescrypt && !homescrypt_uses_header_notify(client))
-			homescrypt_standard_header(&submitvalues, templ, client, ntime, nonce);
+			homescrypt_standard_header(&submitvalues, templ, ntime, nonce);
 	}
 
 	if (templ->height && !strcmp(g_current_algo->name,"lyra2z")) {
