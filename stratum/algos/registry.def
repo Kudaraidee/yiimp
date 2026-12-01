@@ -75,6 +75,7 @@ ALGO("lyra2z330", lyra2z330_hash, 0x100, 0, STD, 0)
 ALGO("m7m", m7m_hash, 0x10000, 0, STD, 0)
 ALGO("memehash", meme_hash, 1, 0, STD, 0) /*PepePow Algo*/
 ALGO("meraki", sha256_double_hash, 1, 0, PROGPOW, 0)
+ALGO("progpowz", sha256_double_hash, 1, 0, PROGPOW, 0)
 ALGO("meowpow", sha256_double_hash, 1, 0, PROGPOW, 0)
 ALGO("megabtx", megabtx_hash, 0x100, 0, STD, 0) /* Bitcore New Algo*/
 ALGO("megamec", megamec_hash, 0x100, 0, STD, 0) /* Megacoin New Algo*/
