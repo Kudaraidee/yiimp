@@ -151,7 +151,7 @@ void stratum_set_algo_flags(const YAAMP_ALGO *algo)
 	is_meowpow     = !strcmp(n, "meowpow");
 	is_evrprogpow  = !strcmp(n, "evrprogpow");
 	is_meraki      = !strcmp(n, "meraki");
-	is_zano        = !strcmp(n, "zano");
+	is_zano        = !strcmp(n, "progpowz");
 	is_ethash      = !strcmp(n, "ethash");
 	is_etchash     = !strcmp(n, "etchash");
 	is_homescrypt  = !strcmp(n, "homescrypt");
