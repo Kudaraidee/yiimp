@@ -85,6 +85,7 @@ extern bool is_randomscash;
 extern bool is_homescrypt;
 extern bool is_nebhash;
 extern bool is_sha256dv;
+extern bool is_verus;
 // protocol families (algos/registry.def); the names above are single algos
 extern bool is_progpow;
 extern bool is_eth;

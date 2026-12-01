@@ -222,12 +222,13 @@ void build_submit_values_equihash(YAAMP_JOB_VALUES *submitvalues, YAAMP_JOB_TEMP
 		merkle_hash = g_current_algo->merkle_func;
 	merkle_hash((char *)coinbase_bin, doublehash, coinbase_len/2);
 
-	static char version_reversed[1024];
-	static char prev_hash_reversed[1024];
-	static char merkleroot_reversed[1024];
-	static char finalsaplingroot_reversed[1024];
-	static char time_reversed[1024];
-	static char bits_reversed[1024];
+	// per call: submits run in the client threads
+	char version_reversed[1024] = { 0 };
+	char prev_hash_reversed[1024] = { 0 };
+	char merkleroot_reversed[1024] = { 0 };
+	char finalsaplingroot_reversed[1024] = { 0 };
+	char time_reversed[1024] = { 0 };
+	char bits_reversed[1024] = { 0 };
 
 	string_be(templ->version, version_reversed);
 	string_be(templ->prevhash_hex, prev_hash_reversed);
@@ -248,12 +249,29 @@ void build_submit_values_equihash(YAAMP_JOB_VALUES *submitvalues, YAAMP_JOB_TEMP
 				finalsaplingroot_reversed,
 				time_reversed, bits_reversed, nonce1, nonce);
 #endif
-	sprintf(submitvalues->header, "%s%s%s%s%s%s%s%s",
+	// Verus PBaaS (solution version > 6): the header nonce is the node's
+	char header_nonce[160];
+	snprintf(header_nonce, sizeof(header_nonce), "%s%s", nonce1, nonce);
+	if (is_verus && templ->verus_nonce[0] && strlen(templ->verus_solution) >= 8)
+	{
+		unsigned char v[4];
+		char vhex[9];
+		memcpy(vhex, templ->verus_solution, 8);
+		vhex[8] = 0;
+		binlify(v, vhex);
+		if ((v[0] | (v[1] << 8) | (v[2] << 16) | ((uint32_t) v[3] << 24)) > 6)
+		{
+			string_be(templ->verus_nonce, header_nonce);
+			header_nonce[64] = 0;
+		}
+	}
+
+	sprintf(submitvalues->header, "%s%s%s%s%s%s%s",
 				version_reversed,
 				prev_hash_reversed,
 				merkleroot.c_str(),
 				finalsaplingroot_reversed,
-				time_reversed, bits_reversed, nonce1, nonce);
+				time_reversed, bits_reversed, header_nonce);
 
 	STRSET(submitvalues->solution_hex, equihash_solution);
 	binlify((unsigned char*)submitvalues->solution_bin, submitvalues->solution_hex);
@@ -269,7 +287,7 @@ void build_submit_values_equihash(YAAMP_JOB_VALUES *submitvalues, YAAMP_JOB_TEMP
 	binlify((unsigned char*)submitvalues->header_bin, submitvalues->header);
 
 	// header_be contains full header+solution, not bigendian header
-	static char header_solution_bin[8192]; memset(header_solution_bin,0,8192);
+	char header_solution_bin[8192]; memset(header_solution_bin,0,8192);
 
 	STRFMT(submitvalues->header_be, "%s%s", submitvalues->header, equihash_solution);
 	int header_solution_len = strlen(submitvalues->header_be)/2;
@@ -799,6 +817,41 @@ bool client_submit(YAAMP_CLIENT *client, json_value *json_params)
 		}
 	}
 
+	// Verus: the solution is the node's template, zero padded, with the miner's
+	// nonce in its last 15 bytes; that tail is the share's key, in extranonce2
+	if (is_verus)
+	{
+		const int sol_hex = 2 * (3 + 1344), tail_hex = 2 * 15;
+		size_t tmpl_len = strlen(templ->verus_solution);
+		if (strlen(equihash_solution) != sol_hex || strncmp(equihash_solution, "fd4005", 6) ||
+			!ishexa(equihash_solution, sol_hex) || !tmpl_len ||
+			strncmp(equihash_solution + 6, templ->verus_solution, tmpl_len))
+		{
+			client_submit_error(client, job, 20, "Invalid solution", extranonce2, ntime, nonce);
+			return true;
+		}
+		memcpy(extranonce2, equihash_solution + sol_hex - tail_hex, tail_hex);
+		extranonce2[tail_hex] = 0;
+		// PBaaS (solution version > 6): the pool nonce must be in the tail
+		char version_hex[9];
+		unsigned char sol_version[4];
+		memcpy(version_hex, equihash_solution + 6, 8);
+		version_hex[8] = 0;
+		binlify(sol_version, version_hex);
+		uint32_t version = sol_version[0] | (sol_version[1] << 8) | (sol_version[2] << 16) | ((uint32_t) sol_version[3] << 24);
+		if (version > 6 && !strstr(extranonce2, client->extranonce1))
+		{
+			client_submit_error(client, job, 20, "Invalid solution, pool nonce missing", extranonce2, ntime, nonce);
+			return true;
+		}
+		// every client hashes the same template: a share counts once per job
+		if (share_find(job->id, extranonce2, ntime, nonce, NULL))
+		{
+			client_submit_error(client, job, 22, "Duplicate share", extranonce2, ntime, nonce);
+			return true;
+		}
+	}
+
 	YAAMP_SHARE *share = share_find(job->id, extranonce2, ntime, nonce, client->extranonce1);
 	if(share)
 	{
@@ -899,7 +952,7 @@ if (g_debuglog_hash) {
 		return true;
 	}
 
-	if ((is_equihash) && (!verifyEH((char*)submitvalues.header_bin, (char*)submitvalues.solution_bin, g_equihash_wn, g_equihash_wk, job->coind->personalization))) {
+	if ((is_equihash) && !is_verus && (!verifyEH((char*)submitvalues.header_bin, (char*)submitvalues.solution_bin, g_equihash_wn, g_equihash_wk, job->coind->personalization))) {
 		if (g_debuglog_hash) {
 			debuglog("headerhex %s \n", submitvalues.header);
 			debuglog("solution_hex %s \n", submitvalues.solution_hex);

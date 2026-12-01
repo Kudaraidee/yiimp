@@ -111,6 +111,10 @@ struct YAAMP_JOB_TEMPLATE
 	// Scash RandomX epoch duration reported by getblocktemplate (seconds).
 	uint64_t rx_epoch_duration;
 
+	// Verus solution template and PBaaS header nonce from getblocktemplate
+	char verus_solution[2 * 1344 + 1];
+	char verus_nonce[65];
+
 	// Veil sha256d header from getblocktemplate (sharpcheader, 160 hex).
 	char veil_header[161];
 

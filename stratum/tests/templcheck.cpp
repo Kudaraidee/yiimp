@@ -195,6 +195,8 @@ int main(int argc, char **argv)
 	char num[64];
 	print_field("gbt_params", g_rpc_gbt_params);
 	if (templ->veil_header[0]) print_field("veil_header", templ->veil_header);
+	if (templ->verus_solution[0]) print_field("verus_solution", templ->verus_solution);
+	if (templ->verus_nonce[0]) print_field("verus_nonce", templ->verus_nonce);
 	print_field("version", templ->version);
 	print_field("nbits", templ->nbits);
 	print_field("ntime", templ->ntime);

@@ -109,6 +109,7 @@
 #include "algos/verthash/verthash.h"
 #include "algos/bc3hash/bc3hash.h"
 #include "algos/odo/odo.h"
+#include "algos/verus/verus.h"
 #include "algos/sha2/sha256dt.h"
 #include "algos/misc/skydoge.h"
 #include "algos/equihash/equihash.h"

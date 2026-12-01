@@ -133,6 +133,7 @@ bool is_sha256dv = false;
 bool is_progpow = false;
 bool is_eth = false;
 bool is_equihash = false;
+bool is_verus = false;
 
 // is_* from the algo's registry family and name; once at startup
 void stratum_set_algo_flags(const YAAMP_ALGO *algo)
@@ -154,6 +155,7 @@ void stratum_set_algo_flags(const YAAMP_ALGO *algo)
 	is_homescrypt  = !strcmp(n, "homescrypt");
 	is_randomscash = !strcmp(n, "randomscash");
 	is_sha256dv    = !strcmp(n, "sha256dv");
+	is_verus       = !strcmp(n, "verus");
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -409,6 +411,9 @@ int main(int argc, char **argv)
 
 	if (!strcmp(g_current_algo->name, "bc3hash") && bc3hash_init())
 		yaamp_error("bc3hash tables");
+
+	if (is_verus && !verus_cpu_ok())
+		yaamp_error("verus needs a CPU with AES-NI and PCLMULQDQ");
 
 //	struct rlimit rlim_files = {0x10000, 0x10000};
 //	setrlimit(RLIMIT_NOFILE, &rlim_files);

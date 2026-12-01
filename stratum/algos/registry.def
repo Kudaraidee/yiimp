@@ -128,6 +128,7 @@ ALGO("tribus", tribus_hash, 1, 0, STD, 0)
 ALGO("vanilla", blakecoin_hash, 1, 0, STD, 0)
 ALGO("veltor", veltor_hash, 1, 0, STD, 0)
 ALGO("velvet", velvet_hash, 0x10000, 0, STD, 0)
+ALGO("verus", verus_hash, 0x100, 0, EQUIHASH, ALGO_NO_ROLLTIME) // VerusHash 2.2, equihash wire format
 ALGO("verthash", verthash_hash, 0x100, 0, STD, 0)
 ALGO("vitalium", vitalium_hash, 1, 0, STD, 0)
 ALGO("x11", x11_hash, 1, 0, STD, 0)

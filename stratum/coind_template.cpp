@@ -365,6 +365,24 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 		return NULL;
 	}
 
+	// Verus: the miner pads the solution template and fills its last 15 bytes
+	const char *verus_sol = NULL, *verus_nonce = NULL;
+	if (is_verus)
+	{
+		const char *sol = verus_sol = json_get_string(json_result, "solution");
+		const char *nonce = verus_nonce = json_get_string(json_result, "nonce");
+		size_t sol_len = sol ? strlen(sol) : 0;
+		// PBaaS (solution version > 6) blocks carry the node's header nonce
+		bool pbaas = sol && strlen(sol) >= 8 && strtoul(std::string(sol, 2).c_str(), NULL, 16) > 6;
+		if (!sol || sol_len < 16 || sol_len % 2 || sol_len > 2 * (1344 - 15) || !ishexa((char *) sol, sol_len) ||
+			(nonce && (strlen(nonce) != 64 || !ishexa((char *) nonce, 64))) || (pbaas && !nonce))
+		{
+			coind_error(coind, "getblocktemplate solution");
+			json_value_free(json);
+			return NULL;
+		}
+	}
+
 	// segwit rule
 	json_value *json_rules = json_get_array(json_result, "rules");
 	if(json_rules && !strlen(coind->witness_magic) && json_rules->u.array.length) {
@@ -425,6 +443,8 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 	YAAMP_JOB_TEMPLATE *templ = new YAAMP_JOB_TEMPLATE();
 
 	templ->created = time(NULL);
+	if (verus_sol) STRSET(templ->verus_solution, verus_sol);
+	if (verus_nonce) STRSET(templ->verus_nonce, verus_nonce);
 	templ->value = json_get_int(json_result, "coinbasevalue");
 	templ->height = json_get_int(json_result, "height");
 	sprintf(templ->version, "%08x", (unsigned int)json_get_int(json_result, "version"));

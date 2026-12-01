@@ -50,15 +50,16 @@ static void job_mining_notify_buffer(YAAMP_JOB *job, char *buffer, int gen = 0)
 
 	if (is_equihash)
 	{
-		static char version_reversed[1024];
-		static char prev_hash_reversed[1024];
-		static char merkleroot_reversed[1024];
-		static char finalsaplingroot_reversed[1024];
-		static char time_reversed[1024];
-		static char bits_reversed[1024];
+		// per call: notifies are built from several threads
+		char version_reversed[1024] = { 0 };
+		char prev_hash_reversed[1024] = { 0 };
+		char merkleroot_reversed[1024] = { 0 };
+		char finalsaplingroot_reversed[1024] = { 0 };
+		char time_reversed[1024] = { 0 };
+		char bits_reversed[1024] = { 0 };
 
-		static char equihash_params[1024];
-		static char equihash_personalization[1024];
+		char equihash_params[1024];
+		char equihash_personalization[1024];
 
 		sprintf(equihash_params, "%i_%i", g_equihash_wn, g_equihash_wk);
 
@@ -80,6 +81,16 @@ static void job_mining_notify_buffer(YAAMP_JOB *job, char *buffer, int gen = 0)
 				templ->height);
 
 		//[2017-12-07 13:53:12] < {"id":null,"method":"client.show_message","params":["equihash KMD block 611840"]}
+
+		// Verus: the 9th param is the solution template, no equihash variant
+		if (is_verus)
+		{
+			str_format(buffer, YAAMP_SMALLBUFSIZE, false, "notify", "{\"id\":null,\"method\":\"mining.notify\",\"params\":["
+				"\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",true,\"%s\"]}\n",
+				jobid, version_reversed, prev_hash_reversed, merkleroot_reversed,
+				finalsaplingroot_reversed, time_reversed, bits_reversed, templ->verus_solution);
+			return;
+		}
 
 		str_format(buffer, YAAMP_SMALLBUFSIZE, false, "notify", "%s{\"id\":null,\"method\":\"mining.notify\",\"params\":["
 				"\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",\"%s\",true,\"%s\",\"%s\"]}\n", job_message,
