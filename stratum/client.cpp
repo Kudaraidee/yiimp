@@ -927,7 +927,7 @@ void *client_thread(void *p)
 		{
 			clientlog(client, "using getwork"); // client using http:// url
 		}
-		else if(is_eth && !strcmp(method, "eth_submitLogin"))
+		else if((is_eth || is_zano) && !strcmp(method, "eth_submitLogin"))
 		{
 			// T-Rex uses ethproxy-style calls even for stratum+tcp:// on the
 			// ethash algorithm. Treat it as a first-class protocol here.
