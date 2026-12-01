@@ -221,6 +221,8 @@ static const char *job_notify_buffer(YAAMP_JOB *job, YAAMP_CLIENT *client, char 
 		ethash_ethproxy_work_buffer(job, client, buffer);
 	else if (is_eth)
 		ethash_job_mining_notify_buffer(job, client, buffer);
+	else if (is_zano)
+		ethash_job_mining_notify_buffer(job, client, buffer);
 	else if (is_progpow)
 		kawpow_job_mining_notify_buffer(job, client, buffer, gen);
 	else if (is_sha256dv)

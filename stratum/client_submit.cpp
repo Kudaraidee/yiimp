@@ -1,5 +1,6 @@
 
 #include "stratum.h"
+#include "protocol/zano/work.h"
 #include "algos/randomx/randomscash.h"
 
 uint64_t lyra2z_height = 0;
@@ -685,6 +686,10 @@ bool client_submit(YAAMP_CLIENT *client, json_value *json_params)
 	// simple backport, will need some rework
 	if (is_meraki) {
 		return meraki_submit(client, json_params);
+	}
+
+	if (is_zano) {
+		return zano_submit(client, json_params);
 	}
 
 	if (is_progpow && !is_meraki) {
