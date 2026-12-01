@@ -1,5 +1,6 @@
 
 #include "stratum.h"
+#include "protocol/zano/work.h"
 #include <strings.h>
 
 bool client_suggest_difficulty(YAAMP_CLIENT *client, json_value *json_params)
@@ -979,11 +980,11 @@ void *client_thread(void *p)
 			b = client_authorize(client, json_params);
 		}
 
-		else if(is_eth && !strcmp(method, "eth_getWork"))
-			b = ethash_ethproxy_get_work(client);
+		else if((is_eth || is_zano) && !strcmp(method, "eth_getWork"))
+			b = is_zano ? zano_eth_get_work(client) : ethash_ethproxy_get_work(client);
 
-		else if(is_eth && !strcmp(method, "eth_submitWork"))
-			b = ethash_ethproxy_submit_work(client, json_params);
+		else if((is_eth || is_zano) && !strcmp(method, "eth_submitWork"))
+			b = is_zano ? zano_eth_submit_work(client, json_params) : ethash_ethproxy_submit_work(client, json_params);
 
 		else if(!strcmp(method, "eth_submitHashrate"))
 		{

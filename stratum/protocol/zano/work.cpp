@@ -235,3 +235,100 @@ bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 	object_unlock(job);
 	return true;
 }
+bool zano_eth_get_work(YAAMP_CLIENT *client)
+{
+	if (!g_list_client.Find(client))
+	{
+		client_send_error(client, 20, "Not authorized");
+		return true;
+	}
+
+	YAAMP_JOB *job = job_get_last_for_ethash(client);
+	if (!job || !job->templ || !job->templ->eth_header[0])
+	{
+		client_send_error(client, 20, "No work available");
+		return true;
+	}
+
+	YAAMP_JOB_TEMPLATE *templ = job->templ;
+	double network_diff = templ->eth_target[0] ? strtod(templ->eth_target, NULL) : 1.0;
+	uint256 target = zano_diff_to_target(network_diff);
+
+	char result[1024];
+	snprintf(result, sizeof(result),
+		"[\"%s\",\"%s\",\"0x%s\",\"0x%08x\"]",
+		templ->header_hash.ToString().c_str(),
+		templ->eth_seed,
+		target.ToString().c_str(),
+		templ->height);
+
+	client_send_result(client, "%s", result);
+	client->jobid_sent = job->id;
+	return true;
+}
+
+bool zano_eth_submit_work(YAAMP_CLIENT *client, json_value *json_params)
+{
+	if (!json_params || json_params->type != json_array ||
+		json_params->u.array.length < 3 || !valid_string_params(json_params))
+	{
+		client->submit_bad++;
+		client_send_result(client, "false");
+		return true;
+	}
+
+	const char *nonce_part = (char *) json_params->u.array.values[0]->u.string.ptr;
+	const char *header = (char *) json_params->u.array.values[1]->u.string.ptr;
+	const char *mix_part = (char *) json_params->u.array.values[2]->u.string.ptr;
+
+	char nonce[20] = { 0 };
+	snprintf(nonce, sizeof(nonce), "%s", nonce_part);
+	if (strlen(nonce) > 16)
+		nonce[16] = 0;
+
+	// Find the live job whose header matches.
+	YAAMP_JOB *job = NULL;
+	g_list_job.Enter();
+	for (CLI li = g_list_job.first; li; li = li->next)
+	{
+		YAAMP_JOB *candidate = (YAAMP_JOB *) li->data;
+		if (!candidate || !candidate->templ || !candidate->templ->eth_header[0])
+			continue;
+		const char *h = header;
+		if (!strncasecmp(h, "0x", 2)) h += 2;
+		if (strcasecmp(candidate->templ->eth_header + (candidate->templ->eth_header[0]=='0'&& (candidate->templ->eth_header[1]=='x'||candidate->templ->eth_header[1]=='X')?2:0), h) == 0)
+		{
+			object_lock(candidate);
+			job = candidate;
+			break;
+		}
+	}
+	g_list_job.Leave();
+
+	if (!job)
+	{
+		client->submit_bad++;
+		client_send_result(client, "false");
+		return true;
+	}
+
+	char params[4096];
+	memset(params, 0, sizeof(params));
+	STRFMT(params, "[\"%s\",\"%x\",\"%s\",\"%s\",\"%s\"]",
+		client->username ? client->username : "",
+		job->id, nonce, header, mix_part);
+
+	json_value *json2 = json_parse(params, strlen(params));
+	if (!json2)
+	{
+		object_unlock(job);
+		client->submit_bad++;
+		client_send_result(client, "false");
+		return true;
+	}
+
+	bool r = zano_submit(client, json2);
+	json_value_free(json2);
+	object_unlock(job);
+	return r;
+}
