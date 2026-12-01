@@ -123,7 +123,16 @@ uint256 zano_hash(const std::string& header_hash, const std::string& header_nonc
 {
     uint256 mix_hash;
     uint256 header = uint256S(header_hash);
-    uint64_t nonce = strtoull(header_nonce.c_str(), NULL, 16);
+
+    // Zano's submitWork nonce is big-endian on the wire; reverse it.
+    std::string native_nonce = header_nonce;
+    if (native_nonce.size() == 16) {
+        std::string reversed;
+        for (int i = 7; i >= 0; i--)
+            reversed += native_nonce.substr(i * 2, 2);
+        native_nonce = reversed;
+    }
+    uint64_t nonce = strtoull(native_nonce.c_str(), NULL, 16);
     uint256 result_hash = zano_fullhash(header, nonce, mix_hash, coinid, height);
 
     mix_real = mix_hash.ToString();
