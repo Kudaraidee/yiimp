@@ -1383,12 +1383,25 @@ class WalletRPC
                 }
                 $walletInfo  = $this->rpc->call('getwalletinfo', []);
                 $networkInfo = $this->rpc->call('getnetworkinfo', []);
+                // Modern Bitcoin Core (descriptor wallets) no longer returns
+                // "balance" from getwalletinfo; fall back to getbalance /
+                // getbalances so updatePoolBalances() keeps coins.balance fresh.
+                $walletBalance = $walletInfo['balance'] ?? null;
+                if (!is_numeric($walletBalance)) {
+                    $walletBalance = $this->rpc->call('getbalance', []);
+                    if (!is_numeric($walletBalance)) {
+                        $balances = $this->rpc->call('getbalances', []);
+                        $walletBalance = $balances['mine']['trusted']
+                            ?? $balances['mine']['total']
+                            ?? null;
+                    }
+                }
                 $res = [
                     'blocks'          => $miningInfo['blocks'] ?? null,
                     'difficulty'      => $miningInfo['difficulty'] ?? null,
                     'testnet'         => 'main' !== ($miningInfo['chain'] ?? 'main'),
                     'walletversion'   => $walletInfo['walletversion'] ?? null,
-                    'balance'         => $walletInfo['balance'] ?? null,
+                    'balance'         => is_numeric($walletBalance) ? (float) $walletBalance : null,
                     'keypoololdest'   => $walletInfo['keypoololdest'] ?? null,
                     'keypoolsize'     => $walletInfo['keypoolsize'] ?? null,
                     'paytxfee'        => $walletInfo['paytxfee'] ?? null,
