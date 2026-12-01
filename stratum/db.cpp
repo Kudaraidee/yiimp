@@ -279,6 +279,7 @@ void db_update_coinds(YAAMP_DB *db)
 		}
 
 		if(row[3]) coind->rpc.port = atoi(row[3]);
+		coind->rpc.coind = coind;
 
 		if(row[4] && row[5])
 		{
