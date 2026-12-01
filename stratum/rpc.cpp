@@ -121,7 +121,10 @@ char *rpc_do_call(YAAMP_RPC *rpc, char const *data)
 	CommonLock(&rpc->mutex);
 
 	// HTTP 1.1 accepts chunked data, and keep the connection
-	rpc_send(rpc, "POST / HTTP/1.1\r\n");
+	if (is_zano)
+		rpc_send(rpc, "POST /json_rpc HTTP/1.1\r\n");
+	else
+		rpc_send(rpc, "POST / HTTP/1.1\r\n");
 	rpc_send(rpc, "Authorization: Basic %s\r\n", rpc->credential);
 	rpc_send(rpc, "Host: %s:%d\n", rpc->host, rpc->port);
 	rpc_send(rpc, "Accept: */*\r\n");

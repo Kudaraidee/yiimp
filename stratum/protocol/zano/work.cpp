@@ -11,7 +11,7 @@ bool zano_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 
 	char params[1024];
 	memset(params, 0, sizeof(params));
-	STRFMT(params, "[{\"wallet_address\":\"%s\",\"pos_block\":false}]", coind->wallet);
+	STRFMT(params, "{\"wallet_address\":\"%s\",\"pos_block\":false}", coind->wallet);
 
 	json_value *json = rpc_call(&coind->rpc, "getblocktemplate", params, coind);
 	if (!json)
