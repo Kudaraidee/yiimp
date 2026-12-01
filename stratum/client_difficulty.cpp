@@ -384,6 +384,15 @@ int client_send_difficulty(YAAMP_CLIENT *client, double difficulty)
 		client_call(client, "mining.set_target", "[\"%s\"]", client->share_target.ToString().c_str());
 		client->next_target = client->share_target;
 	}
+	else if (is_zano)
+	{
+		uint256 share_target;
+		diff_to_target(share_target, difficulty);
+
+		client->share_target = share_target;
+		client_call(client, "mining.set_difficulty", "[%.8g]", difficulty);
+		client->next_target = share_target;
+	}
 	else if (is_progpow && !is_meraki)
 	{
 		uint256 share_target;
