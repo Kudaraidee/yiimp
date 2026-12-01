@@ -121,7 +121,9 @@ char *rpc_do_call(YAAMP_RPC *rpc, char const *data)
 	CommonLock(&rpc->mutex);
 
 	// HTTP 1.1 accepts chunked data, and keep the connection
-	if (is_zano || !strcmp(g_stratum_algo, "progpowz"))
+	if (is_zano || !strcmp(g_stratum_algo, "progpowz") ||
+		(rpc->coind && rpc->coind->algo[0] &&
+		 !strcmp(rpc->coind->algo, "progpowz")))
 		rpc_send(rpc, "POST /json_rpc HTTP/1.1\r\n");
 	else
 		rpc_send(rpc, "POST / HTTP/1.1\r\n");
