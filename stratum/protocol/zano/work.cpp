@@ -41,7 +41,10 @@ bool zano_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 	const char *blob = json_get_string(res, "blocktemplate_blob");
 
 	if (header_hash)
+	{
 		templ->header_hash = uint256S(std::string(header_hash));
+		snprintf(templ->eth_header, sizeof(templ->eth_header), "0x%s", header_hash);
+	}
 	if (seed)
 		snprintf(templ->eth_seed, sizeof(templ->eth_seed), "0x%s", seed);
 	if (difficulty)
