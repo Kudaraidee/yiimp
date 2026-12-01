@@ -134,6 +134,7 @@ bool is_progpow = false;
 bool is_eth = false;
 bool is_equihash = false;
 bool is_verus = false;
+bool is_zano = false;
 
 // is_* from the algo's registry family and name; once at startup
 void stratum_set_algo_flags(const YAAMP_ALGO *algo)
@@ -150,6 +151,7 @@ void stratum_set_algo_flags(const YAAMP_ALGO *algo)
 	is_meowpow     = !strcmp(n, "meowpow");
 	is_evrprogpow  = !strcmp(n, "evrprogpow");
 	is_meraki      = !strcmp(n, "meraki");
+	is_zano        = !strcmp(n, "zano");
 	is_ethash      = !strcmp(n, "ethash");
 	is_etchash     = !strcmp(n, "etchash");
 	is_homescrypt  = !strcmp(n, "homescrypt");

@@ -89,6 +89,7 @@ extern bool is_verus;
 // protocol families (algos/registry.def); the names above are single algos
 extern bool is_progpow;
 extern bool is_eth;
+extern bool is_zano;
 extern bool is_equihash;
 
 extern int g_tcp_port;

@@ -1,5 +1,6 @@
 
 #include "stratum.h"
+#include "protocol/zano/work.h"
 
 void coind_getauxblock(YAAMP_COIND *coind)
 {
@@ -276,12 +277,12 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 {
 	// Ethereum and NEB nodes have no getblocktemplate: work comes from
 	// eth_getWork / the NEB work service, with the beneficiary set on the node.
-	if (is_eth || is_nebhash)
+	if (is_eth || is_nebhash || is_zano)
 	{
 		YAAMP_JOB_TEMPLATE *work_templ = new YAAMP_JOB_TEMPLATE();
-		bool built = is_nebhash ?
-			nebhash_build_template(coind, work_templ) :
-			ethash_build_template(coind, work_templ);
+		bool built = is_nebhash ? nebhash_build_template(coind, work_templ) :
+			(is_zano ? zano_build_template(coind, work_templ) :
+			ethash_build_template(coind, work_templ));
 		if (!built)
 		{
 			delete work_templ;
