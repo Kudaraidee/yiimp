@@ -479,8 +479,8 @@ bool client_authorize(YAAMP_CLIENT *client, json_value *json_params)
 			if (sep) {
 				*sep = '\0';
 				strncpy(client->worker, sep+1, 1023-len);
-				if (strlen(client->username) > MAX_ADDRESS_LEN) return false;
-			} else if (len > MAX_ADDRESS_LEN) {
+				if (strlen(client->username) > MAX_ADDRESS_LEN && !is_zano) return false;
+			} else if (len > MAX_ADDRESS_LEN && !is_zano) {
 				return false;
 			}
 		}
