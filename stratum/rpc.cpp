@@ -120,12 +120,10 @@ char *rpc_do_call(YAAMP_RPC *rpc, char const *data)
 {
 	CommonLock(&rpc->mutex);
 
-	fprintf(stderr, "DBG rpc_do_call port=%d coind=%p algo=%s g=%s is_zano=%d\n",
-		rpc->port, (void*)rpc->coind, rpc->coind ? rpc->coind->algo : "(null)",
-		g_stratum_algo, is_zano);
-	fflush(stderr);
-
-	rpc_send(rpc, "POST /json_rpc HTTP/1.1\r\n");
+	if (is_zano)
+		rpc_send(rpc, "POST /json_rpc HTTP/1.1\r\n");
+	else
+		rpc_send(rpc, "POST / HTTP/1.1\r\n");
 	rpc_send(rpc, "Authorization: Basic %s\r\n", rpc->credential);
 	rpc_send(rpc, "Host: %s:%d\n", rpc->host, rpc->port);
 	rpc_send(rpc, "Accept: */*\r\n");
