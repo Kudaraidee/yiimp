@@ -19,6 +19,9 @@ SOURCES_KAWPOW=$(PP)/lib/keccak/keccak.c $(PP)/lib/keccak/keccakf800.c $(PP)/lib
 SOURCES_MERAKI_C=$(PP)/meraki/lib/keccak/keccak.c
 SOURCES_MERAKI_CPP=$(PP)/meraki/lib/meraki/meraki.cpp $(PP)/meraki/lib/meraki/managed.cpp $(PP)/meraki/lib/meraki/progpow.cpp $(PP)/meraki/hash.cpp protocol/meraki/meraki.cpp
 SOURCES_MERAKI=$(SOURCES_MERAKI_C) $(SOURCES_MERAKI_CPP)
+SOURCES_ZANO_C=$(PP)/zano/lib/keccak/keccak.c
+SOURCES_ZANO_CPP=$(PP)/zano/lib/zano/zano.cpp $(PP)/zano/lib/zano/managed.cpp $(PP)/zano/lib/zano/progpow.cpp $(PP)/zano/hash.cpp
+SOURCES_ZANO=$(SOURCES_ZANO_C) $(SOURCES_ZANO_CPP)
 SOURCES_ETHASH=protocol/ethash/params.cpp protocol/ethash/context.cpp protocol/ethash/engine.cpp protocol/ethash/work.cpp
 SOURCES_XHASH_C=xhash/libxhash/lib/keccak/keccak.c xhash/libxhash/lib/sha3/sha3.c xhash/libxhash/lib/xhash/primes.c
 SOURCES_XHASH_CPP=xhash/libxhash/lib/xhash/xhash.cpp
@@ -36,7 +39,7 @@ SOURCES += rpc_curl.cpp
 #LDCURL = $(shell /usr/bin/pkg-config --static --libs libcurl)
 #LDFLAGS += $(LDCURL)
 
-OBJECTS=$(SOURCES:.cpp=.o) $(SOURCES_KAWPOW:.cpp=.o) $(SOURCES_MERAKI_C:.c=.o) $(SOURCES_MERAKI_CPP:.cpp=.o) $(SOURCES_ETHASH:.cpp=.o) $(SOURCES_XHASH_C:.c=.o) $(SOURCES_XHASH_CPP:.cpp=.o) $(SOURCES_RANDOMSCASH:.cpp=.o) $(SOURCES_HOMESCRYPT:.cpp=.o) $(SOURCES_NEBHASH_C:.c=.o) $(SOURCES_NEBHASH_CPP:.cpp=.o)
+OBJECTS=$(SOURCES:.cpp=.o) $(SOURCES_KAWPOW:.cpp=.o) $(SOURCES_MERAKI_C:.c=.o) $(SOURCES_MERAKI_CPP:.cpp=.o) $(SOURCES_ZANO_C:.c=.o) $(SOURCES_ZANO_CPP:.cpp=.o) $(SOURCES_ETHASH:.cpp=.o) $(SOURCES_XHASH_C:.c=.o) $(SOURCES_XHASH_CPP:.cpp=.o) $(SOURCES_RANDOMSCASH:.cpp=.o) $(SOURCES_HOMESCRYPT:.cpp=.o) $(SOURCES_NEBHASH_C:.c=.o) $(SOURCES_NEBHASH_CPP:.cpp=.o)
 OUTPUT=stratum
 
 CODEDIR1=algos
@@ -82,6 +85,7 @@ $(SOURCES): stratum.h util.h
 stratum.o: algos/registry.def algos/algos.h
 $(SOURCES_KAWPOW) meraki/lib/meraki/progpow.cpp: progpow/core.hpp
 $(SOURCES_MERAKI): stratum.h meraki/hash.h meraki/helpers.hpp meraki/meraki.h meraki/lib/meraki/meraki.hpp meraki/lib/meraki/progpow.hpp meraki/lib/attributes.h meraki/lib/support/attributes.h
+$(SOURCES_ZANO): stratum.h zano/hash.h zano/helpers.hpp zano/zano.h zano/lib/zano/zano.hpp zano/lib/zano/progpow.hpp zano/lib/zano/attributes.h zano/lib/zano/support/attributes.h
 $(SOURCES_ETHASH): stratum.h ethash/params.h ethash/context.h ethash/engine.h ethash/work.h
 $(SOURCES_XHASH): stratum.h xhash/libxhash/include/xhash/xhash.h xhash/libxhash/include/xhash/xhash.hpp
 
