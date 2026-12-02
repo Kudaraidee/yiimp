@@ -1,8 +1,12 @@
 #include "stratum.h"
 #include "work.h"
 #include "json.h"
+#include "protocol/ethash/work.h"
 
 #include <algos/progpow/zano/hash.h>
+
+bool ethash_submit_work(YAAMP_COIND *coind, int height, const char *nonce,
+	const char *header, const char *mix, char *blockhash, size_t blockhash_size);
 
 bool zano_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 {

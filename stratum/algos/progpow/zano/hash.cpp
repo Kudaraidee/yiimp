@@ -31,18 +31,17 @@ uint256 zano_diff_to_target(double difficulty)
     if (!(difficulty > 0.0) || !std::isfinite(difficulty))
         return uint256{};
 
-    const arith_uint256 max256;
+    arith_uint256 max256;
     max256.SetHex("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
     const arith_uint256 diff = arith_uint256::fromDouble(difficulty);
 
-    return ArithToUint256(max256 / diff);
-}
+    return ArithToUint256(max256 / diff);}
 
 double zano_target_to_diff(uint256& target)
 {
     if (target.IsNull()) return 0;
 
-    const arith_uint256 base_hash;
+    arith_uint256 base_hash;
     base_hash.SetHex("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
     return base_hash.getdouble() / UintToArith256(target).getdouble();
 }
