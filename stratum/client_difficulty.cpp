@@ -1,5 +1,6 @@
 
 #include "stratum.h"
+#include "algos/progpow/zano/hash.h"
 
 // Ethash/Etchash vardiff targets about one share per minute per small GPU.
 // The generic Bitcoin-style vardiff aims for 10 shares/min, which floods the
