@@ -91,13 +91,14 @@ XHASHCHECK := $(OUT)/xhashcheck
 PPCHECK    := $(OUT)/progpowcheck
 GETHCHECK  := $(OUT)/gethcheck
 VEILCHECK  := $(OUT)/sha256dvcheck
+ZANOCHECK  := $(OUT)/zanocheck
 STRATUM    := $(OUT)/stratum
 
 .PHONY: all tools libs check vectors hardened asan warnings clean \
-        check-hash check-ref check-templ check-xhash check-progpow check-geth check-sha256dv check-verthash overflow
+        check-hash check-ref check-templ check-xhash check-progpow check-geth check-sha256dv check-zano check-verthash overflow
 .DEFAULT_GOAL := check
 
-all tools: $(HASHCHECK) $(TEMPLCHECK) $(XHASHCHECK) $(PPCHECK) $(GETHCHECK) $(VEILCHECK)
+all tools: $(HASHCHECK) $(TEMPLCHECK) $(XHASHCHECK) $(PPCHECK) $(GETHCHECK) $(VEILCHECK) $(ZANOCHECK)
 
 libs:
 	$(MAKE) -C $(TOP) libs
@@ -133,6 +134,9 @@ $(VEILCHECK): $(OUT)/tests/sha256dvcheck.o $(OBJ_NOMAIN) $(OBJ_CORE) | libs
 $(TEMPLCHECK): $(OUT)/tests/templcheck.o $(OUT)/tests/rpc_mock.o $(OBJ_NOMAIN) $(filter-out $(OBJ_RPC),$(OBJ_CORE)) | libs
 	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
 
+$(ZANOCHECK): $(OUT)/tests/zanocheck.o $(OUT)/tests/rpc_mock.o $(OBJ_NOMAIN) $(filter-out $(OBJ_RPC),$(OBJ_CORE)) | libs
+	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
+
 # XHash vectors link only the vendored library: no stratum or RPC dependencies.
 XHASH_OBJS := $(filter $(OUT)/xhash/%,$(OBJ_CORE))
 
@@ -146,7 +150,7 @@ $(STRATUM): $(OBJ_MAIN) $(OBJ_CORE) | libs
 FIXTURES := $(sort $(dir $(wildcard fixtures/*/coind.conf)))
 OVERFLOW := $(sort $(dir $(wildcard overflow/*/coind.conf)))
 
-check: check-ref check-hash check-templ check-xhash check-progpow check-geth check-sha256dv check-verthash overflow
+check: check-ref check-hash check-templ check-xhash check-progpow check-geth check-sha256dv check-zano check-verthash overflow
 
 check-ref: $(HASHCHECK)
 	$(HASHCHECK) --reference vectors/reference.txt
@@ -175,6 +179,9 @@ check-geth: $(GETHCHECK)
 
 check-sha256dv: $(VEILCHECK)
 	$(VEILCHECK)
+
+check-zano: $(ZANOCHECK)
+	$(ZANOCHECK) vectors/progpowz.txt
 
 check-verthash: $(HASHCHECK)
 	@if [ -z "$(VERTHASH_DATA)" ]; then echo "verthash: skipped, VERTHASH_DATA not set"; \

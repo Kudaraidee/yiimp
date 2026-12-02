@@ -124,6 +124,10 @@ struct YAAMP_JOB_TEMPLATE
 	char eth_target[80];
 	int eth_epoch;
 
+	// Complete Zano block template; block blobs can exceed the coinbase buffers.
+	string zano_blob;
+	vector<uint64_t> zano_submissions;
+
 	// NEB work-service job. Hashes are lower-case hex in NEB byte order.
 	uint64_t neb_node_id;
 	bool neb_clean;

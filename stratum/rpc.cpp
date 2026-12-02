@@ -247,7 +247,8 @@ json_value *rpc_call(YAAMP_RPC *rpc, char const *method, char const *params, YAA
 //	debuglog("rpc_call :%d %s\n", rpc->port, method);
 
 #ifdef HAVE_CURL
-	if (rpc->ssl || rpc->curl)
+	// Zano templates and full block submissions can exceed the raw RPC buffers.
+	if (rpc->ssl || rpc->curl || is_zano)
 		return rpc_curl_call(rpc, method, params);
 #endif
 

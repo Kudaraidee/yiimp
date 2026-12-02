@@ -391,6 +391,7 @@ int client_send_difficulty(YAAMP_CLIENT *client, double difficulty)
 		client->share_target = zano_diff_to_target(difficulty);
 
 		client->next_target = client->share_target;
+		if (client->is_ethproxy) return 0;
 		client_call(client, "mining.set_difficulty", "[%.8g]", difficulty);
 	}
 	else if (is_progpow && !is_meraki)

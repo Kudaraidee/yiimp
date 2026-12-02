@@ -9,6 +9,7 @@
 
 char g_rpc_fixture_dir[1024] = ".";
 char g_rpc_gbt_params[1024];	// params of the last getblocktemplate call
+json_value *(*g_rpc_mock_handler)(const char *, const char *) = NULL;
 
 bool rpc_connected(YAAMP_RPC *rpc) { return true; }
 bool rpc_connect(YAAMP_RPC *rpc) { return true; }
@@ -20,6 +21,7 @@ int rpc_flush(YAAMP_RPC *rpc) { return 0; }
 
 json_value *rpc_call(YAAMP_RPC *rpc, char const *method, char const *params, YAAMP_COIND *coind)
 {
+	if (g_rpc_mock_handler) return g_rpc_mock_handler(method, params);
 	char path[2048];
 	if (!strcmp(method, "getblocktemplate"))
 		snprintf(g_rpc_gbt_params, sizeof(g_rpc_gbt_params), "%s", params ? params : "");

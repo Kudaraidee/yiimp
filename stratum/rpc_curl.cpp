@@ -391,7 +391,8 @@ static json_value *rpc_curl_do_call(YAAMP_RPC *rpc, char const *data)
 
 	char url[sizeof(rpc->host) + 32];
 	int curl_err = 0;
-	snprintf(url, sizeof(url), "http%s://%s:%d", rpc->ssl?"s":"", rpc->host, rpc->port);
+	snprintf(url, sizeof(url), "http%s://%s:%d%s", rpc->ssl?"s":"", rpc->host, rpc->port,
+		is_zano ? "/json_rpc" : "");
 	strcpy(curl_last_err, "");
 
 	json_value *res = curl_json_rpc(rpc, url, data, &curl_err);

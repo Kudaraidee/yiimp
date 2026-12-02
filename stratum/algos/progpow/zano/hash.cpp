@@ -33,9 +33,23 @@ uint256 zano_diff_to_target(double difficulty)
 
     arith_uint256 max256;
     max256.SetHex("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
-    const arith_uint256 diff = arith_uint256::fromDouble(difficulty);
+    if (difficulty <= 1.0)
+        return ArithToUint256(max256);
 
-    return ArithToUint256(max256 / diff);}
+    // Preserve fractional vardiff without rounding the divisor down to an
+    // integer. Represent the double exactly as mantissa * 2^exponent.
+    int exponent;
+    const uint64_t mantissa = std::ldexp(std::frexp(difficulty, &exponent), 53);
+    exponent -= 53;
+    const arith_uint256 divisor(mantissa);
+    const arith_uint256 quotient = max256 / divisor;
+    if (exponent >= 0)
+        return exponent >= 256 ? uint256{} : ArithToUint256(quotient >> exponent);
+
+    const int shift = -exponent;
+    const arith_uint256 remainder = max256 - quotient * divisor;
+    return ArithToUint256((quotient << shift) + ((remainder << shift) / divisor));
+}
 
 double zano_target_to_diff(uint256& target)
 {
@@ -89,13 +103,18 @@ zano_coin_context* zano_get_coin_context(const int coinid)
 uint256 zano_fullhash(uint256& header_hash, uint64_t& header_nonce,
     uint256& mix_hash, int& coinid, int height)
 {
+    // Epoch refresh replaces the cached unique_ptr on the job thread.
+    // Keep its light cache alive until this verification has finished.
+    CommonLock(&g_context_mutex);
     zano_coin_context* context = zano_get_coin_context(coinid);
-    if (!context)
+    if (!context) {
+        CommonUnlock(&g_context_mutex);
         return badhash;
+    }
 
     const auto hash = to_zano_hash256(header_hash.ToString());
 
-    // ProgPoW folds block_number/3 into the mix seed, so verifying a late
+    // ProgPoWZ folds block_number/50 into the mix seed, so verifying a late
     // share against the node's newest height breaks work mined on an older
     // job. Always use the height of the job the share was submitted for.
     const int epoch_number = zano_epoch_for_height(height);
@@ -105,12 +124,18 @@ uint256 zano_fullhash(uint256& header_hash, uint64_t& header_nonce,
         old_epoch = zano::create_epoch_context(epoch_number);
         epoch_context = old_epoch.get();
     }
+    if (!epoch_context) {
+        CommonUnlock(&g_context_mutex);
+        return badhash;
+    }
 
     const auto result = zano_progpow::zano_progpow_hash(
         *epoch_context, height, hash, header_nonce);
     mix_hash = uint256S(zano_to_hex(result.mix_hash));
 
-    return uint256S(zano_to_hex(result.final_hash));
+    const uint256 final_hash = uint256S(zano_to_hex(result.final_hash));
+    CommonUnlock(&g_context_mutex);
+    return final_hash;
 }
 
 uint256 zano_hash(const std::string& header_hash, const std::string& header_nonce,

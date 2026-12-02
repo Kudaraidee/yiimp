@@ -875,7 +875,7 @@ bool coind_create_job(YAAMP_COIND *coind, bool force)
 	if (job_last && job_last->templ && (templ->height == job_last->templ->height)) {
 		if (coind->job) coind->job->status = JOB_STATUS_WAITING;
 	}
-	else if ((is_evrprogpow || is_meraki) && coind->job) {
+	else if ((is_evrprogpow || is_meraki || is_zano) && coind->job) {
 		// EvrProgpow miners are slow GPUs; at IBD block rates the previous job
 		// can be replaced well before a share is found. Keep it in the job
 		// list (as WAITING) so late shares still validate against its template.

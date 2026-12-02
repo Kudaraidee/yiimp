@@ -1,6 +1,7 @@
 
 #include "stratum.h"
 #include "humanize_number.h"
+#include "protocol/zano/work.h"
 
 static int g_job_next_id = 0;
 
@@ -142,7 +143,7 @@ static void homescrypt_job_mining_notify_buffer(YAAMP_JOB *job, YAAMP_CLIENT *cl
 static YAAMP_JOB *job_get_last(int coinid)
 {
 	g_list_job.Enter();
-	for(CLI li = g_list_job.first; li; li = li->prev)
+	for(CLI li = g_list_job.first; li; li = li->next)
 	{
 		YAAMP_JOB *job = (YAAMP_JOB *)li->data;
 		if(!job_can_mine(job)) continue;
@@ -167,7 +168,7 @@ static YAAMP_JOB *job_get_last_for_client(YAAMP_CLIENT *client)
 
 	g_list_job.Enter();
 	YAAMP_JOB *result = NULL;
-	for(CLI li = g_list_job.first; li; li = li->prev)
+	for(CLI li = g_list_job.first; li; li = li->next)
 	{
 		YAAMP_JOB *job = (YAAMP_JOB *)li->data;
 		if(!job_can_mine(job) || !job->coind) continue;
@@ -222,7 +223,7 @@ static const char *job_notify_buffer(YAAMP_JOB *job, YAAMP_CLIENT *client, char 
 	else if (is_eth)
 		ethash_job_mining_notify_buffer(job, client, buffer);
 	else if (is_zano)
-		ethash_job_mining_notify_buffer(job, client, buffer);
+		zano_job_mining_notify_buffer(job, client, buffer);
 	else if (is_progpow)
 		kawpow_job_mining_notify_buffer(job, client, buffer, gen);
 	else if (is_sha256dv)

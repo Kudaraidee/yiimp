@@ -241,7 +241,7 @@ void coind_init(YAAMP_COIND *coind)
 	// Ethereum and NEB nodes have none of the wallet RPCs below: work and
 	// height come from eth_getWork/eth_blockNumber (or the NEB work service),
 	// and the pool beneficiary is configured directly on the node.
-	if (is_eth || is_nebhash)
+	if (is_eth || is_nebhash || is_zano)
 		return;
 
 	strcpy(account, coind->account);

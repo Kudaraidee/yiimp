@@ -4,9 +4,74 @@
 #include "protocol/ethash/work.h"
 
 #include <algos/progpow/zano/hash.h>
+#include <cmath>
 
-bool ethash_submit_work(YAAMP_COIND *coind, int height, const char *nonce,
-	const char *header, const char *mix, char *blockhash, size_t blockhash_size);
+static bool zano_parse_hex(const char *value, char *out, size_t digits)
+{
+	if (!value) return false;
+	if (!strncasecmp(value, "0x", 2)) value += 2;
+	if (strlen(value) != digits || strspn(value, "0123456789abcdefABCDEF") != digits) return false;
+	memcpy(out, value, digits);
+	out[digits] = 0;
+	string_lower(out);
+	return true;
+}
+
+bool zano_build_block_blob(const string& templ, uint64_t nonce, string& blob)
+{
+	// Zano serializes major_version (one byte), followed by the fixed-width
+	// little-endian uint64 nonce. Preserve every other byte of the node's blob.
+	if (templ.size() < 18 || templ.size() % 2 ||
+		strspn(templ.c_str(), "0123456789abcdefABCDEF") != templ.size())
+		return false;
+	blob = templ;
+	static const char hex[] = "0123456789abcdef";
+	for (int i = 0; i < 8; i++)
+	{
+		const uint8_t byte = nonce >> (8 * i);
+		blob[2 + 2 * i] = hex[byte >> 4];
+		blob[3 + 2 * i] = hex[byte & 15];
+	}
+	return true;
+}
+
+bool zano_submit_block(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ, uint64_t nonce,
+	char *blockhash, size_t blockhash_size)
+{
+	if (blockhash && blockhash_size) blockhash[0] = 0;
+	string blob;
+	if (!coind || !templ || !zano_build_block_blob(templ->zano_blob, nonce, blob))
+		return false;
+	const string params = "[\"" + blob + "\"]";
+	json_value *json = rpc_call(&coind->rpc, "submitblock", params.c_str(), coind);
+	if (!json) return false;
+	json_value *res = json_get_object(json, "result");
+	const char *status = res ? json_get_string(res, "status") : NULL;
+	const bool accepted = status && !strcmp(status, "OK");
+	json_value_free(json);
+	if (!accepted) return false;
+
+	// submitblock returns status only. Resolve the canonical id at this height
+	// for pool accounting, checking nonce and parent before recording it.
+	char query[64];
+	snprintf(query, sizeof(query), "{\"height\":%d}", templ->height);
+	json = rpc_call(&coind->rpc, "getblockheaderbyheight", query, coind);
+	if (json)
+	{
+		res = json_get_object(json, "result");
+		json_value *header = res ? json_get_object(res, "block_header") : NULL;
+		char hash[65];
+		const char *parent = header ? json_get_string(header, "prev_hash") : NULL;
+		if (header && json_get_int(header, "height") == templ->height &&
+			(uint64_t) json_get_int(header, "nonce") == nonce &&
+			parent && !strcasecmp(parent, templ->prevhash_hex) &&
+			zano_parse_hex(json_get_string(header, "hash"), hash, 64) &&
+			blockhash && blockhash_size)
+			snprintf(blockhash, blockhash_size, "%s", hash);
+		json_value_free(json);
+	}
+	return true;
+}
 
 bool zano_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 {
@@ -43,21 +108,36 @@ bool zano_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 	const char *seed = json_get_string(res, "seed");
 	const char *difficulty = json_get_string(res, "difficulty");
 	const char *blob = json_get_string(res, "blocktemplate_blob");
-
-	if (header_hash)
+	char header_hex[65], seed_hex[65], parent_hex[65];
+	// Some daemons encode difficulty as a JSON number rather than a string.
+	char difficulty_number[32];
+	if (!difficulty && json_get_int(res, "difficulty") > 0)
 	{
-		templ->header_hash = uint256S(std::string(header_hash));
-		snprintf(templ->eth_header, sizeof(templ->eth_header), "0x%s", header_hash);
+		snprintf(difficulty_number, sizeof(difficulty_number), "%lld",
+			(long long) json_get_int(res, "difficulty"));
+		difficulty = difficulty_number;
 	}
-	if (seed)
-		snprintf(templ->eth_seed, sizeof(templ->eth_seed), "0x%s", seed);
-	if (difficulty)
-		snprintf(templ->eth_target, sizeof(templ->eth_target), "%s", difficulty);
-	if (blob)
-		STRSET(templ->coinb1, blob);
+	const double diff = difficulty ? strtod(difficulty, NULL) : 0;
+	if (templ->height < 0 || !(diff >= 1) || !std::isfinite(diff) ||
+		!zano_parse_hex(header_hash, header_hex, 64) ||
+		!zano_parse_hex(seed, seed_hex, 64) ||
+		!zano_parse_hex(json_get_string(res, "prev_hash"), parent_hex, 64) ||
+		!blob || strlen(blob) < 18 || strlen(blob) % 2 ||
+		strspn(blob, "0123456789abcdefABCDEF") != strlen(blob))
+	{
+		json_value_free(json);
+		return false;
+	}
+	templ->header_hash = uint256S(header_hex);
+	snprintf(templ->eth_header, sizeof(templ->eth_header), "0x%s", header_hex);
+	snprintf(templ->eth_seed, sizeof(templ->eth_seed), "0x%s", seed_hex);
+	snprintf(templ->eth_target, sizeof(templ->eth_target), "%s", difficulty);
+	snprintf(templ->prevhash_hex, sizeof(templ->prevhash_hex), "%s", parent_hex);
+	templ->zano_blob = blob;
 
 	templ->txcount = 0;
 	templ->created = time(NULL);
+	zano_update_epoch(coind->id, templ->height);
 
 	json_value_free(json);
 	return true;
@@ -65,7 +145,8 @@ bool zano_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 
 bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 {
-	if (json_params->u.array.length < 5 || !valid_string_params(json_params))
+	if (!json_params || json_params->type != json_array ||
+		json_params->u.array.length != 5 || !valid_string_params(json_params))
 	{
 		debuglog("%s - %s bad message\n", client->username, client->sock->ip);
 		client->submit_bad++;
@@ -79,17 +160,14 @@ bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 	memset(header, 0, sizeof(header));
 	memset(mixhash, 0, sizeof(mixhash));
 
-	int offset = 0;
-	if (!memcmp(json_params->u.array.values[2]->u.string.ptr, "0x", 2))
-		offset = 2;
-
-	strncpy(nonce, json_params->u.array.values[2]->u.string.ptr + offset, 16);
-	strncpy(header, json_params->u.array.values[3]->u.string.ptr + offset, 64);
-	strncpy(mixhash, json_params->u.array.values[4]->u.string.ptr + offset, 64);
-
-	string_lower(nonce);
-	string_lower(header);
-	string_lower(mixhash);
+	if (!zano_parse_hex(json_params->u.array.values[2]->u.string.ptr, nonce, 16) ||
+		!zano_parse_hex(json_params->u.array.values[3]->u.string.ptr, header, 64) ||
+		!zano_parse_hex(json_params->u.array.values[4]->u.string.ptr, mixhash, 64))
+	{
+		client_send_error(client, 20, "Invalid submit");
+		client->submit_bad++;
+		return true;
+	}
 
 	YAAMP_JOB *job = (YAAMP_JOB *) object_find(&g_list_job, jobid, true);
 	if (!job)
@@ -113,30 +191,12 @@ bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 	YAAMP_COIND *coind = job->coind;
 	int coinid = coind->id;
 
-	if (strlen(nonce) != 16 || !ishexa(nonce, 16) ||
-		strlen(header) != 64 || !ishexa(header, 64) ||
-		strlen(mixhash) != 64 || !ishexa(mixhash, 64))
-	{
-		client_submit_error(client, job, 20, "Invalid submit", header, templ->ntime, nonce);
-		object_unlock(job);
-		return true;
-	}
-
 	char expected_header[65] = { 0 };
 	snprintf(expected_header, sizeof(expected_header), "%s", templ->header_hash.ToString().c_str());
 	string_lower(expected_header);
 	if (strcmp(header, expected_header))
 	{
 		client_submit_error(client, job, 20, "Invalid header hash", header, templ->ntime, nonce);
-		object_unlock(job);
-		return true;
-	}
-
-	YAAMP_SHARE *share = share_find(job->id, header, mixhash, nonce, client->username);
-	if (share)
-	{
-		client_submit_error(client, job, 22, "Duplicate share", header, templ->ntime, nonce);
-		object_unlock(job);
 		return true;
 	}
 
@@ -148,7 +208,6 @@ bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 	if (mixhash_calc != std::string(mixhash))
 	{
 		client_submit_error(client, job, 25, "bad mix-hash", header, templ->ntime, nonce);
-		object_unlock(job);
 		return true;
 	}
 
@@ -162,26 +221,31 @@ bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 		UintToArith256(job_target) > UintToArith256(share_target))
 		share_target = job_target;
 
-	if (hash > share_target)
+	const double network_diff = strtod(templ->eth_target, NULL);
+	const bool block_candidate = network_diff > 0 && hash <= zano_diff_to_target(network_diff);
+	if (hash > share_target && !block_candidate)
 	{
 		client_submit_error(client, job, 26, "Low difficulty share", header, templ->ntime, nonce);
-		object_unlock(job);
+		return true;
+	}
+	client->share_difficulty = zano_target_to_diff(share_target);
+
+	const uint64_t nonce_value = strtoull(nonce, NULL, 16);
+	CommonLock(&coind->mutex);
+	const bool duplicate = std::find(templ->zano_submissions.begin(), templ->zano_submissions.end(),
+		nonce_value) != templ->zano_submissions.end();
+	if (!duplicate) templ->zano_submissions.push_back(nonce_value);
+	CommonUnlock(&coind->mutex);
+	if (duplicate)
+	{
+		client_submit_error(client, job, 22, "Duplicate share", header, templ->ntime, nonce);
 		return true;
 	}
 
-	double network_diff = 0;
-	if (templ->eth_target[0])
-		network_diff = strtod(templ->eth_target, NULL);
-	// templ->eth_target stores decimal difficulty for Zano, not hex target.
-
-	if (share_diff >= network_diff && network_diff > 0)
+	if (block_candidate && !job->block_found)
 	{
-		// Zano: forward the share through the node's eth_submitWork handler.
-		// The daemon re-checks the proof (mix hash + difficulty) against the
-		// block template and submits the block to the network when it beats the
-		// network difficulty.
 		char blockhash[67] = { 0 };
-		if (coind && ethash_submit_work(coind, templ->height, nonce, header, mixhash,
+		if (zano_submit_block(coind, templ, strtoull(nonce, NULL, 16),
 			blockhash, sizeof(blockhash)))
 		{
 			job->block_found = true;
@@ -196,7 +260,7 @@ bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 			}
 			else
 			{
-				debuglog("*** ACCEPTED %s %d but no canonical block (uncle?)\n",
+				debuglog("*** ACCEPTED %s %d but canonical block id unavailable\n",
 					coind->symbol, templ->height);
 			}
 		}
@@ -218,6 +282,28 @@ bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 	object_unlock(job);
 	return true;
 }
+static void zano_work_result(YAAMP_JOB *job, YAAMP_CLIENT *client, char *result, size_t size)
+{
+	YAAMP_JOB_TEMPLATE *templ = job->templ;
+	uint256 target = client->share_target;
+	if (target.IsNull()) target = zano_diff_to_target(client->difficulty_actual);
+	snprintf(result, size, "[\"%s\",\"%s\",\"0x%s\",\"0x%016llx\"]",
+		templ->eth_header, templ->eth_seed, target.ToString().c_str(),
+		(unsigned long long) templ->height);
+}
+
+void zano_job_mining_notify_buffer(YAAMP_JOB *job, YAAMP_CLIENT *client, char *buffer)
+{
+	if (!client->is_ethproxy)
+	{
+		ethash_job_mining_notify_buffer(job, client, buffer);
+		return;
+	}
+	char result[512];
+	zano_work_result(job, client, result, sizeof(result));
+	snprintf(buffer, 1024, "{\"id\":0,\"jsonrpc\":\"2.0\",\"result\":%s,\"error\":null}\n", result);
+}
+
 bool zano_eth_get_work(YAAMP_CLIENT *client)
 {
 	if (!g_list_client.Find(client))
@@ -233,62 +319,49 @@ bool zano_eth_get_work(YAAMP_CLIENT *client)
 		return true;
 	}
 
-	YAAMP_JOB_TEMPLATE *templ = job->templ;
-	double network_diff = templ->eth_target[0] ? strtod(templ->eth_target, NULL) : 1.0;
-	uint256 target = zano_diff_to_target(network_diff);
-
-	// Zano eth_getWork returns [header_hash, seed, target_boundary, height],
-	// matching the Zano stratum server reference implementation. All values are
-	// "0x"-prefixed hex strings; the target boundary and the height travel
-	// byte-reversed (big-endian) as the daemon does.
-	char result[1024];
-	char target_hex[80];
-	char height_hex[32];
-	snprintf(target_hex, sizeof(target_hex), "0x%s", target.ToString().c_str());
-	snprintf(height_hex, sizeof(height_hex), "0x%016llx", (unsigned long long) templ->height);
-
-	snprintf(result, sizeof(result),
-		"[\"%s\",\"%s\",\"%s\",\"%s\"]",
-		templ->eth_header,
-		templ->eth_seed,
-		target_hex,
-		height_hex);
+	char result[512];
+	zano_work_result(job, client, result, sizeof(result));
 
 	client_send_result(client, "%s", result);
 	client->jobid_sent = job->id;
+	client_record_job_target(client, job->id, client->share_target);
 	return true;
 }
 
 bool zano_eth_submit_work(YAAMP_CLIENT *client, json_value *json_params)
 {
+	if (!g_list_client.Find(client))
+	{
+		client_send_error(client, 20, "Not authorized");
+		return true;
+	}
 	if (!json_params || json_params->type != json_array ||
-		json_params->u.array.length < 3 || !valid_string_params(json_params))
+		json_params->u.array.length != 3 || !valid_string_params(json_params))
 	{
 		client->submit_bad++;
 		client_send_result(client, "false");
 		return true;
 	}
 
-	const char *nonce_part = (char *) json_params->u.array.values[0]->u.string.ptr;
-	const char *header = (char *) json_params->u.array.values[1]->u.string.ptr;
-	const char *mix_part = (char *) json_params->u.array.values[2]->u.string.ptr;
-
-	char nonce[20] = { 0 };
-	snprintf(nonce, sizeof(nonce), "%s", nonce_part);
-	if (strlen(nonce) > 16)
-		nonce[16] = 0;
+	char nonce[17], header[65], mix[65];
+	if (!zano_parse_hex(json_params->u.array.values[0]->u.string.ptr, nonce, 16) ||
+		!zano_parse_hex(json_params->u.array.values[1]->u.string.ptr, header, 64) ||
+		!zano_parse_hex(json_params->u.array.values[2]->u.string.ptr, mix, 64))
+	{
+		client->submit_bad++;
+		client_send_result(client, "false");
+		return true;
+	}
 
 	// Find the live job whose header matches.
 	YAAMP_JOB *job = NULL;
 	g_list_job.Enter();
-	for (CLI li = g_list_job.first; li; li = li->next)
+	for (CLI li = g_list_job.last; li; li = li->prev)
 	{
 		YAAMP_JOB *candidate = (YAAMP_JOB *) li->data;
-		if (!candidate || !candidate->templ || !candidate->templ->eth_header[0])
+		if (!candidate || candidate->deleted || !candidate->templ || !candidate->templ->eth_header[0])
 			continue;
-		const char *h = header;
-		if (!strncasecmp(h, "0x", 2)) h += 2;
-		if (strcasecmp(candidate->templ->eth_header + (candidate->templ->eth_header[0]=='0'&& (candidate->templ->eth_header[1]=='x'||candidate->templ->eth_header[1]=='X')?2:0), h) == 0)
+		if (!strcasecmp(ethash_strip_prefix(candidate->templ->eth_header), header))
 		{
 			object_lock(candidate);
 			job = candidate;
@@ -308,7 +381,7 @@ bool zano_eth_submit_work(YAAMP_CLIENT *client, json_value *json_params)
 	memset(params, 0, sizeof(params));
 	STRFMT(params, "[\"%s\",\"%x\",\"%s\",\"%s\",\"%s\"]",
 		client->username ? client->username : "",
-		job->id, nonce, header, mix_part);
+		job->id, nonce, header, mix);
 
 	json_value *json2 = json_parse(params, strlen(params));
 	if (!json2)
