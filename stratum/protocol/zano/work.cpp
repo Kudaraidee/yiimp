@@ -59,59 +59,6 @@ bool zano_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 	return true;
 }
 
-static void zano_patch_nonce(char *blob_hex, const char *nonce_be)
-{
-	if (!blob_hex || !nonce_be || strlen(nonce_be) != 16)
-		return;
-
-	char le[17] = { 0 };
-	for (int i = 0; i < 8; i++)
-	{
-		le[i * 2] = nonce_be[14 - i * 2];
-		le[i * 2 + 1] = nonce_be[15 - i * 2];
-	}
-
-	memcpy(blob_hex + 2, le, 16);
-}
-
-static void zano_block(YAAMP_CLIENT *client, YAAMP_JOB *job, YAAMP_JOB_TEMPLATE *templ,
-	const char *nonce, uint256 &blockhash)
-{
-	if (!templ)
-		return;
-
-	YAAMP_COIND *coind = job->coind;
-	if (job->block_found || job->deleted)
-		return;
-
-	char block_hex[8 * 1024];
-	memset(block_hex, 0, sizeof(block_hex));
-	snprintf(block_hex, sizeof(block_hex), "%s", templ->coinb1);
-	zano_patch_nonce(block_hex, nonce);
-
-	bool b = coind_submit(coind, block_hex);
-	if (b)
-	{
-		debuglog("*** ACCEPTED %s %d by %s (id: %d)\n", coind->name, templ->height,
-			client->sock->ip, client->userid);
-		job->block_found = true;
-
-		double coin_diff = templ->eth_target[0] ? strtod(templ->eth_target, NULL) : 1.0;
-		block_add(client->userid, client->workerid, coind->id, templ->height,
-			coin_diff, zano_target_to_diff(blockhash),
-			blockhash.ToString().c_str(), blockhash.ToString().c_str(),
-			templ->has_segwit_txs, client->solo);
-
-		if (!strcmp(coind->lastnotifyhash, blockhash.ToString().c_str()))
-			block_confirm(coind->id, blockhash.ToString().c_str());
-	}
-	else
-	{
-		debuglog("*** REJECTED :( %s block %d\n", coind->symbol, templ->height);
-		rejectlog("REJECTED %s block %d\n", coind->symbol, templ->height);
-	}
-}
-
 bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 {
 	if (json_params->u.array.length < 5 || !valid_string_params(json_params))
@@ -159,7 +106,8 @@ bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 	}
 
 	YAAMP_JOB_TEMPLATE *templ = job->templ;
-	int coinid = job->coind->id;
+	YAAMP_COIND *coind = job->coind;
+	int coinid = coind->id;
 
 	if (strlen(nonce) != 16 || !ishexa(nonce, 16) ||
 		strlen(header) != 64 || !ishexa(header, 64) ||
@@ -224,7 +172,35 @@ bool zano_submit(YAAMP_CLIENT *client, json_value *json_params)
 
 	if (share_diff >= network_diff && network_diff > 0)
 	{
-		zano_block(client, job, templ, nonce, hash);
+		// Zano: forward the share through the node's eth_submitWork handler.
+		// The daemon re-checks the proof (mix hash + difficulty) against the
+		// block template and submits the block to the network when it beats the
+		// network difficulty.
+		char blockhash[67] = { 0 };
+		if (coind && ethash_submit_work(coind, templ->height, nonce, header, mixhash,
+			blockhash, sizeof(blockhash)))
+		{
+			job->block_found = true;
+			stratumlog("*** ACCEPTED %s %d by %s (id: %d)\n",
+				coind->name, templ->height, client->sock->ip, client->userid);
+
+			if (blockhash[0])
+			{
+				block_add(client->userid, client->workerid, coind->id, templ->height,
+					network_diff, share_diff, blockhash, blockhash, 0, client->solo);
+				block_confirm(coind->id, blockhash);
+			}
+			else
+			{
+				debuglog("*** ACCEPTED %s %d but no canonical block (uncle?)\n",
+					coind->symbol, templ->height);
+			}
+		}
+		else
+		{
+			debuglog("*** REJECTED %s share, not enough work\n", coind ? coind->symbol : "?");
+			rejectlog("REJECTED %s block %d\n", coind->symbol, templ->height);
+		}
 		job_signal();
 	}
 
@@ -257,13 +233,22 @@ bool zano_eth_get_work(YAAMP_CLIENT *client)
 	double network_diff = templ->eth_target[0] ? strtod(templ->eth_target, NULL) : 1.0;
 	uint256 target = zano_diff_to_target(network_diff);
 
+	// Zano eth_getWork returns [header_hash, seed, target_boundary, height],
+	// matching the Zano stratum server reference implementation. All values are
+	// "0x"-prefixed hex strings; the target boundary and the height travel
+	// byte-reversed (big-endian) as the daemon does.
 	char result[1024];
+	char target_hex[80];
+	char height_hex[32];
+	snprintf(target_hex, sizeof(target_hex), "0x%s", target.ToString().c_str());
+	snprintf(height_hex, sizeof(height_hex), "0x%016llx", (unsigned long long) templ->height);
+
 	snprintf(result, sizeof(result),
-		"[\"%s\",\"%s\",\"0x%s\",\"0x%08x\"]",
-		templ->header_hash.ToString().c_str(),
+		"[\"%s\",\"%s\",\"%s\",\"%s\"]",
+		templ->eth_header,
 		templ->eth_seed,
-		target.ToString().c_str(),
-		templ->height);
+		target_hex,
+		height_hex);
 
 	client_send_result(client, "%s", result);
 	client->jobid_sent = job->id;

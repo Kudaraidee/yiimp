@@ -814,7 +814,12 @@ bool coind_create_job(YAAMP_COIND *coind, bool force)
 	////////////////////////////////////////////////////////////////////////////////////////
 
 	int height = coind->height;
-	coind->height = templ->height-1;
+	// Zano: the job template is the block being mined, so the coin height
+	// tracks the template height directly (no +1 offset bookkeeping).
+	if (is_zano)
+		coind->height = templ->height;
+	else
+		coind->height = templ->height-1;
 
 	if(height > coind->height)
 	{
@@ -833,6 +838,13 @@ bool coind_create_job(YAAMP_COIND *coind, bool force)
 		uint8_t target_be[32];
 		if (ethash_parse_hex_target(templ->eth_target, target_be))
 			ethash_target_to_diff(target_be, &coind->difficulty);
+	}
+	else if (is_zano)
+	{
+		// Zano getblocktemplate reports the network difficulty as a decimal
+		// string; there is no compact "bits" field. Convert to the difficulty
+		// scale used by the miner's share target.
+		coind->difficulty = templ->eth_target[0] ? strtod(templ->eth_target, NULL) : 1.0;
 	}
 	else if (is_nebhash)
 	{

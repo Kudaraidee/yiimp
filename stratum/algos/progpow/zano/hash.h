@@ -1,4 +1,4 @@
-// Meraki (Telestai Progpow) light-verifier integration for Yiimp stratum.
+// Zano (progpowz) light-verifier integration for Yiimp stratum.
 
 #ifndef YAAMP_ZANO_HASH_H
 #define YAAMP_ZANO_HASH_H
@@ -7,8 +7,8 @@
 
 #include <vector>
 
-// Telestai's Meraki epoch is fixed at 27500 blocks; ZANO_EPOCH_LENGTH is
-// provided by zano/lib/zano/zano.h included above.
+// Zano's ProgPoWZ epoch length is 30000 blocks; ZANO_EPOCH_LENGTH is provided
+// by zano/lib/zano/zano.h included above.
 
 struct zano_coin_context {
     int id;
@@ -20,7 +20,7 @@ extern std::vector<zano_coin_context*> zano_contexts;
 
 int zano_epoch_for_height(int height);
 uint256 zano_epoch_seed(int height);
-// Telestai uses Diff1 = 00000000ff00... (Ravencoin scale, not Firo scale).
+// Zano difficulty scale: target = max256 / difficulty.
 uint256 zano_diff_to_target(double difficulty);
 double zano_target_to_diff(uint256& target);
 void zano_update_epoch(const int coinid, int& height);

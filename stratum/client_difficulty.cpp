@@ -15,7 +15,7 @@ static long long eth_vardiff_window_ms()
 // vardiff: fractional difficulties, fixed window, ~1 share/min.
 static bool is_gpu_vardiff()
 {
-	return is_ethash || is_etchash || is_kawpow || is_firopow || is_phihash || is_meowpow || is_evrprogpow || is_meraki;
+	return is_ethash || is_etchash || is_kawpow || is_firopow || is_phihash || is_meowpow || is_evrprogpow || is_meraki || is_zano;
 }
 
 // HomeScrypt's real network difficulty is ~3e-4, far below the 0.002 step of
@@ -386,12 +386,11 @@ int client_send_difficulty(YAAMP_CLIENT *client, double difficulty)
 	}
 	else if (is_zano)
 	{
-		uint256 share_target;
-		diff_to_target(share_target, difficulty);
+		// Zano uses its own difficulty scale: target = max256 / difficulty.
+		client->share_target = zano_diff_to_target(difficulty);
 
-		client->share_target = share_target;
+		client->next_target = client->share_target;
 		client_call(client, "mining.set_difficulty", "[%.8g]", difficulty);
-		client->next_target = share_target;
 	}
 	else if (is_progpow && !is_meraki)
 	{
@@ -485,6 +484,8 @@ void client_initialize_difficulty(YAAMP_CLIENT *client)
 				}
 				else if (is_meraki)
 					client->share_target = meraki_diff_to_target(diff);
+				else if (is_zano)
+					client->share_target = zano_diff_to_target(diff);
 				else
 					diff_to_target(client->share_target, diff);
 			}

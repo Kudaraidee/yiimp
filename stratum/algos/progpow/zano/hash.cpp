@@ -1,6 +1,6 @@
-// Meraki (Telestai Progpow) light-verifier integration for Yiimp stratum.
+// Zano (progpowz) light-verifier integration for Yiimp stratum.
 // The vendored C++ implementation lives in zano/lib/ and is derived from
-// Miningcore's Native/libzano. Its symbols are renamed so it can coexist
+// Miningcore's Native/libprogpowz. Its symbols are renamed so it can coexist
 // with the existing Ethash/Kawpow/Firo objects in the same binary.
 
 #include "stratum.h"
@@ -23,31 +23,27 @@ uint256 zano_epoch_seed(int height)
     return uint256S(zano_to_hex(seed));
 }
 
+// Zano difficulty scale: target = max256 / difficulty over the full 256-bit
+// range (Zano's difficulty_to_boundary_long / check_hash semantics), NOT the
+// ethash 2^224 scale and NOT the Firo/Ravencoin scale.
 uint256 zano_diff_to_target(double difficulty)
 {
     if (!(difficulty > 0.0) || !std::isfinite(difficulty))
         return uint256{};
 
-    uint256 firo_target;
-    diff_to_target(firo_target, difficulty);
+    const arith_uint256 max256;
+    max256.SetHex("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
+    const arith_uint256 diff = arith_uint256::fromDouble(difficulty);
 
-    // Telestai Diff1 is 00000000ff00..., while diff_to_target() uses the
-    // Firo-scale 0000ffff0000...: Firo Diff1 = Telestai Diff1 * 257/256.
-    // Clamp rather than wrap when the Firo target is already near 2^256.
-    const arith_uint256 max_target = ~arith_uint256(0);
-    arith_uint256 target = UintToArith256(firo_target);
-    if (target > (max_target >> 8))
-        return ArithToUint256(max_target);
-
-    return ArithToUint256((target << 8) / arith_uint256(257));
+    return ArithToUint256(max256 / diff);
 }
 
 double zano_target_to_diff(uint256& target)
 {
     if (target.IsNull()) return 0;
 
-    arith_uint256 base_hash;
-    base_hash.SetHex("00000000ff0000000000000000000000000000000000000000000000000000");
+    const arith_uint256 base_hash;
+    base_hash.SetHex("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
     return base_hash.getdouble() / UintToArith256(target).getdouble();
 }
 
@@ -124,15 +120,9 @@ uint256 zano_hash(const std::string& header_hash, const std::string& header_nonc
     uint256 mix_hash;
     uint256 header = uint256S(header_hash);
 
-    // Zano's submitWork nonce is big-endian on the wire; reverse it.
-    std::string native_nonce = header_nonce;
-    if (native_nonce.size() == 16) {
-        std::string reversed;
-        for (int i = 7; i >= 0; i--)
-            reversed += native_nonce.substr(i * 2, 2);
-        native_nonce = reversed;
-    }
-    uint64_t nonce = strtoull(native_nonce.c_str(), NULL, 16);
+    // The stratum wire nonce is the big-endian numeric value of the 64-bit
+    // nonce; the block blob stores it little-endian at offset 1.
+    uint64_t nonce = strtoull(header_nonce.c_str(), NULL, 16);
     uint256 result_hash = zano_fullhash(header, nonce, mix_hash, coinid, height);
 
     mix_real = mix_hash.ToString();

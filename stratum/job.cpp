@@ -317,9 +317,11 @@ void job_check_status() {
 		}
 
 
-		// Do not drop EVR jobs just because the node advanced: a share mined
-		// on the previous height is still valid work and must be credited.
-		if (!is_evrprogpow && !is_meraki && !is_nebhash && job->templ->height <= job->coind->height) {
+		// Do not drop EVR / Meraki / Zano jobs just because the node advanced:
+		// a share mined on the previous height is still valid work and must be
+		// credited. ProgPoW (Zano, EVR) keeps the old job alive past a new block.
+		if (!is_evrprogpow && !is_meraki && !is_nebhash && !is_zano &&
+			job->templ->height <= job->coind->height) {
 //			debuglog("delete job %i from coin %s height %i\n",
 //					job->id, job->coind->symbol, job->templ->height);
 			job->deleted = true;
