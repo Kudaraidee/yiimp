@@ -1203,7 +1203,17 @@ class WalletRPC {
 					$res["testnet"] = "main" != arraySafeVal($miningInfo,"chain");
 					$walletInfo = $this->rpc->getwalletinfo();
 					$res["walletversion"] = arraySafeVal($walletInfo,"walletversion");
-					$res["balance"] = arraySafeVal($walletInfo,"balance");
+					// Descriptor wallets (including Telestai 3.x) omit balance
+					// from getwalletinfo. Read spendable funds explicitly.
+					$walletBalance = arraySafeVal($walletInfo, 'balance');
+					if (!is_numeric($walletBalance)) {
+						$walletBalance = $this->rpc->getbalance();
+						if (!is_numeric($walletBalance)) {
+							$balances = $this->rpc->getbalances();
+							$walletBalance = $balances['mine']['trusted'] ?? $balances['mine']['total'] ?? null;
+						}
+					}
+					$res["balance"] = is_numeric($walletBalance) ? (float) $walletBalance : null;
 					$res["keypoololdest"] = arraySafeVal($walletInfo,"keypoololdest");
 					$res["keypoolsize"] = arraySafeVal($walletInfo,"keypoolsize");
 					$res["paytxfee"] = arraySafeVal($walletInfo,"paytxfee");
