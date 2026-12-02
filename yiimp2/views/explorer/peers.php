@@ -24,12 +24,12 @@ foreach ($lines as $line) {
     }
     if (preg_match('/^Peer count:\s*(\d+)/i', $line, $m)) {
         $reported = (int) $m[1];
-        $source   = 'net_peerCount';
+        $source   = $coin->algo === 'progpowz' ? 'getinfo' : 'net_peerCount';
         continue;
     }
     if (preg_match('/^Client:\s*(.+)$/i', $line, $m)) {
         $client = trim($m[1]);
-        $source = 'net_peerCount';
+        $source = $coin->algo === 'progpowz' ? 'getinfo' : 'net_peerCount';
         continue;
     }
     $peerRows[] = ['kind' => 'info', 'value' => $line];

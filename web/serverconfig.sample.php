@@ -194,3 +194,10 @@ $configCustomPorts = [
 $configAlgoNormCoef = [
 //  'x11' => 5.0,
 ];
+
+// Zano wallet RPC is separate from zanod. Use a loopback endpoint and JWT.
+// Headless simplewallet also needs --unsecure-disable-extension-id-check;
+// retain --jwt-secret and --rpc-bind-ip=127.0.0.1 when using that option.
+// The secret file must be readable by PHP and contain the wallet --jwt-secret.
+// define('YAAMP_ZANO_WALLET_RPC_URL', 'http://127.0.0.1:11212/json_rpc');
+// define('YAAMP_ZANO_WALLET_JWT_SECRET_FILE', '/etc/yiimp/zano-wallet-jwt.secret');

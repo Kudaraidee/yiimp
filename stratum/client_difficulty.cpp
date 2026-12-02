@@ -130,7 +130,8 @@ void client_change_difficulty(YAAMP_CLIENT *client, double difficulty)
 // shares per minute a speed (h/s) gives at the current difficulty
 static double client_spm(YAAMP_CLIENT *client, double speed)
 {
-	double share_hashes = client->difficulty_actual / g_current_algo->diff_multiplier * 4294967296.0;
+	double share_hashes = is_zano ? client->difficulty_actual :
+		client->difficulty_actual / g_current_algo->diff_multiplier * 4294967296.0;
 	if(share_hashes <= 0) return 0;
 	return speed * 60 / share_hashes;
 }

@@ -38,6 +38,10 @@ function BackendCoinPayments($coin)
 	$remote = new WalletRPC($coin);
 
 	$info = $remote->getinfo();
+	if ($remote->type === 'Zano' && (!$info || empty($info['wallet_ready']) || !isset($info['balance']))) {
+		debuglog('ZANO payout deferred: '.($info['wallet_error'] ?? 'node or wallet is syncing'));
+		return;
+	}
 	if(!$info) {
 		debuglog("payment: can't connect to {$coin->symbol} wallet");
 		return;
@@ -65,7 +69,7 @@ function BackendCoinPayments($coin)
 	$users = getdbolist('db_accounts', "balance>$min_payout AND (payout_threshold IS NULL OR balance>payout_threshold) AND coinid={$coin->id} and !is_locked ORDER BY balance DESC");
 
 	// todo: enhance/detect payout_max from normal sendmany error
-	if($is_geth || $coin->symbol == 'BITC' || $coin->symbol == 'BNODE' || $coin->symbol == 'BOD' || $coin->symbol == 'DIME' || $coin->symbol == 'BTCRY' || $coin->symbol == 'IOTS' || $coin->symbol == 'ECC' || $coin->symbol == 'ADOT' || $coin->symbol == 'SAPP' || $coin->symbol == 'CURVE' || $coin->symbol == 'CBE' || $coin->symbol == 'PEPEW' || !empty($coin->payout_max))
+	if($remote->type === 'Zano' || $is_geth || $coin->symbol == 'BITC' || $coin->symbol == 'BNODE' || $coin->symbol == 'BOD' || $coin->symbol == 'DIME' || $coin->symbol == 'BTCRY' || $coin->symbol == 'IOTS' || $coin->symbol == 'ECC' || $coin->symbol == 'ADOT' || $coin->symbol == 'SAPP' || $coin->symbol == 'CURVE' || $coin->symbol == 'CBE' || $coin->symbol == 'PEPEW' || !empty($coin->payout_max))
 	{
 		foreach($users as $user)
 		{
@@ -83,7 +87,7 @@ function BackendCoinPayments($coin)
 					debuglog("RPC $error, {$user->username}, $amount");
 					// No debit happens until a txid exists. Never halve a GETH
 					// amount to work around gas/signer errors.
-					if ($is_geth) break;
+					if ($is_geth || $remote->type === 'Zano') break;
 					if (stripos($error,'transaction too large') !== false || stripos($error,'invalid amount') !== false
 						|| stripos($error,'insufficient funds') !== false || stripos($error,'transaction creation failed') !== false
 					) {
@@ -322,7 +326,7 @@ function BackendCoinPayments($coin)
 	// redo failed payouts
 	if (!empty($addresses))
 	{
-		if ($is_geth) {
+		if ($is_geth || $remote->type === 'Zano') {
 			// Raw transactions cannot be retried as a batch; a broadcast that
 			// timed out may already be on chain. Require manual verification.
 			debuglog("GETH: failed payouts for {$coin->symbol} require manual review, skipping sendmany retry");

@@ -230,6 +230,11 @@ class Coins extends ActiveRecord
 
         // Geth now goes through the same path: WalletRPC maps admin_peers (or
         // falls back to a synthetic peer-count row when admin is disabled).
+        if ($remote->type === 'Zano') {
+            $info = $remote->getmininginfo();
+            if (!is_array($info)) return [];
+            return ['Peer count: ' . (int) $info['connections'], 'Client: Zano ' . ($info['version'] ?? '')];
+        }
         $list = $remote->getpeerinfo();
         if (!is_array($list)) {
             return [];

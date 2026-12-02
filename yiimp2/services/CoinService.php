@@ -38,7 +38,7 @@ class CoinService
      * and profitability index fields.
      * Ports: BackendCoinsUpdate()
      */
-    public function updateCoinStats(): void
+    public function updateCoinStats(?int $coinId = null): void
     {
         $t1       = microtime(true);
         $poolRate = [];
@@ -48,11 +48,14 @@ class CoinService
         }
 
         // --- Phase 1: per-coin RPC queries -----------------------------------
-        $coins = Coins::find()->where(['installed' => 1])->all();
+        $query = Coins::find()->where(['installed' => 1]);
+        if ($coinId !== null) $query->andWhere(['id' => $coinId]);
+        $coins = $query->all();
 
         foreach ($coins as $coin) {
             $remote = new WalletRPC($coin);
             $info   = $remote->getinfo();
+            $isZano = $remote->type === 'Zano';
 
             if (!$info && $coin->enable) {
                 Yii::info("{$coin->symbol} no getinfo, retrying…", __CLASS__);
@@ -89,13 +92,14 @@ class CoinService
             }
 
             $coin->errors     = $info['errors'] ?? '';
+            if ($isZano && !$coin->errors) $coin->errors = $info['wallet_error'] ?? '';
             if (str_contains((string) $coin->errors, 'check your network connection')) {
                 $coin->errors = '';
             }
             $coin->txfee      = $info['paytxfee'] ?? '';
             $coin->connections = $info['connections'] ?? '';
             $coin->multialgos = (int) isset($info['pow_algo_id']);
-            $coin->balance    = $info['balance'] ?? 0;
+            if (!$isZano || isset($info['balance'])) $coin->balance = $info['balance'] ?? 0;
             $coin->stake      = $info['stake'] ?? $coin->stake;
             $coin->mint       = (float) Yii::$app->db->createCommand(
                 "SELECT SUM(amount) FROM blocks WHERE coin_id=:id AND category='immature'",
@@ -114,6 +118,13 @@ class CoinService
             if (empty($coin->rpcencoding)) {
                 $coin->rpcencoding = $this->detectRpcEncoding($coin, $remote);
             }
+            if ($isZano) {
+                $coin->rpcencoding = 'ZANO';
+                $coin->hassubmitblock = 1;
+                $coin->auxpow = 0;
+                $coin->usememorypool = 0;
+                $coin->target_height = $info['target_height'];
+            }
 
             // Ethereum-style nodes do not implement Bitcoin-only RPC methods
             // such as submitblock/getauxblock/getblocktemplate. Skip those
@@ -121,21 +132,27 @@ class CoinService
             $isEthRpc = in_array(strtoupper((string) $coin->rpcencoding), ['GETH', 'NIRO'], true);
 
             // Detect submitblock support
-            if (!$isEthRpc && is_null($coin->hassubmitblock)) {
+            if (!$isEthRpc && !$isZano && is_null($coin->hassubmitblock)) {
                 $remote->submitblock('');
                 $coin->hassubmitblock = strcasecmp((string) $remote->error, 'method not found') !== 0;
             }
 
             // Detect AuxPoW support
-            if (!$isEthRpc && is_null($coin->auxpow)) {
+            if (!$isEthRpc && !$isZano && is_null($coin->auxpow)) {
                 $remote->getauxblock();
                 $coin->auxpow = strcasecmp((string) $remote->error, 'method not found') !== 0;
             }
 
             // Block template / reward
-            $template = $isEthRpc ? null : $this->getBlockTemplate($coin, $remote);
+            $template = ($isEthRpc || $isZano) ? null : $this->getBlockTemplate($coin, $remote);
 
-            if ($template && isset($template['coinbasevalue'])) {
+            if ($isZano) {
+                $coin->auto_ready = !empty($info['synced']);
+                $coin->block_time = $coin->actual_ttf = 120;
+                if (!empty($info['block_reward'])) {
+                    $coin->reward = (float) $info['block_reward'] / 1e12 * ($coin->reward_mul ?: 1);
+                }
+            } elseif ($template && isset($template['coinbasevalue'])) {
                 $coin->reward = $template['coinbasevalue'] / 1e8 * $coin->reward_mul;
                 $this->applyRewardDeductions($coin, $template);
 
@@ -198,6 +215,7 @@ class CoinService
             }
 
             $coin->version = substr((string) ($info['version'] ?? ''), 0, 32);
+            if ($isZano) $coin->actual_ttf = 120;
 
             if ($coin->powend_height > 0 && $coin->block_height > $coin->powend_height && $coin->auto_ready) {
                 $coin->auto_ready = false;
@@ -238,6 +256,11 @@ class CoinService
             }
 
             $walletInfo['updated_at']   = time();
+            if ($isZano) {
+                $walletInfo['node_synced'] = $info['synced'];
+                $walletInfo['wallet_ready'] = $info['wallet_ready'];
+                $walletInfo['wallet_error'] = $info['wallet_error'] ?? '';
+            }
             $coin->specifications       = json_encode($walletInfo);
 
             $coin->save();
@@ -249,7 +272,9 @@ class CoinService
         }
 
         // --- Phase 2: profitability index ------------------------------------
-        $coins = Coins::find()->where(['enable' => 1])->orderBy(['auxpow' => SORT_DESC])->all();
+        $query = Coins::find()->where(['enable' => 1]);
+        if ($coinId !== null) $query->andWhere(['id' => $coinId]);
+        $coins = $query->orderBy(['auxpow' => SORT_DESC])->all();
 
         foreach ($coins as $coin) {
             $coin = Coins::findOne($coin->id);
@@ -273,7 +298,7 @@ class CoinService
             if ($coin->network_hash) {
                 // NEB difficulty is hashes per block (2^256/target), not the
                 // Bitcoin powlimit-scaled difficulty, so its TTF has no 2^32.
-                $ttfFactor = ($coin->algo === 'nebhash' || $coin->symbol === 'NEB') ? 1.0 : 0x100000000;
+                $ttfFactor = (in_array($coin->algo, ['nebhash', 'progpowz'], true) || $coin->symbol === 'NEB') ? 1.0 : 0x100000000;
                 $coin->network_ttf = (int) min($coin->difficulty * $ttfFactor / $coin->network_hash, 2147483647);
             }
 
@@ -405,6 +430,7 @@ class CoinService
 
     private function detectRpcEncoding(Coins $coin, WalletRPC $remote): string
     {
+        if ($coin->algo === 'progpowz' || $coin->symbol === 'ZANO') return 'ZANO';
         $etherCoins = ['ETH'];
         $zecCoins   = ['YEC','ZCL','ZEN','ZEC'];
         $zecParams  = [

@@ -82,6 +82,12 @@ class WalletRPC
     ) {
         if (is_object($userOrCoin)) {
             $coin = $userOrCoin;
+            if (($coin->algo ?? '') === 'progpowz' || strtoupper((string) ($coin->rpcencoding ?? '')) === 'ZANO') {
+                $this->type = 'Zano';
+                $this->coin = $coin;
+                $this->rpc = new ZanoRPC($coin);
+                return;
+            }
             $this->isNebhash = ($coin->algo ?? '') === 'nebhash' || ($coin->symbol ?? '') === 'NEB';
             switch ($coin->rpcencoding) {
                 case 'GETH':
@@ -924,6 +930,11 @@ class WalletRPC
 
     public function __call(string $method, array $params): mixed
     {
+        if ($this->type === 'Zano') {
+            $result = $this->rpc->call($method, $params);
+            $this->error = $this->rpc->getError();
+            return $result;
+        }
         if (stripos($method, 'dump') !== false || stripos($method, 'backupwallet') !== false) {
             $this->error = "{$method} not authorized!";
             Yii::warning("{$method} rpc method is not authorized!", __METHOD__);

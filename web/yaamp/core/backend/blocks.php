@@ -239,6 +239,12 @@ function BackendBlockFind1($coinid = NULL)
 		$remote = new WalletRPC($coin);
 
 		$block = $remote->getblock($db_block->blockhash);
+		if ($remote->type === 'Zano' && !$block) continue;
+		if ($remote->type === 'Zano' && $block['confirmations'] < 0) {
+			$db_block->amount = 0;
+			$db_block->save();
+			continue;
+		}
 		$block_age = time() - $db_block->time;
 		if($coin->rpcencoding == 'DCR' && $block_age < 2000) {
 			// DCR generated blocks need some time to be accepted by the network (gettransaction)
@@ -278,6 +284,7 @@ function BackendBlockFind1($coinid = NULL)
 			$tx = $remote->gettransaction($txid, $db_block->height);
 		else
 			$tx = $remote->gettransaction($txid);
+		if ($remote->type === 'Zano' && !$tx) continue;
 		if(!$tx || !isset($tx['details']) || !isset($tx['details'][0]))
 		{
 			$db_block->amount = 0;
@@ -361,6 +368,7 @@ function BackendBlocksUpdate($coinid = NULL)
 			$tx = $remote->gettransaction($block->txhash, $block->height);
 		else
 			$tx = $remote->gettransaction($block->txhash);
+		if ($remote->type === 'Zano' && !$tx) continue;
 		if(!$tx && $block->category != 'orphan') {
 			if ($coin->enable) {
 				debuglog("{$coin->name} unable to find {$block->category} block {$block->height} tx {$block->txhash}!");

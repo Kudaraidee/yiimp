@@ -214,6 +214,7 @@ function take_yaamp_fee($v, $algo, $percent=-1)
 function yaamp_hashrate_constant($algo=null)
 {
 	switch ($algo) {
+		case 'progpowz':
 		case 'nebhash':
 			// NEB share difficulty is already the expected hash count
 			// (2^256 / 256-bit target). The generic Bitcoin scale below would
@@ -238,6 +239,7 @@ function yaamp_hashrate_constant($algo=null)
 
 function yaamp_hashrate_constant_coin($algo=null, $coinid=null)
 {
+    if ($algo === 'progpowz') return 1;
     $coin_powlimit_bits = null;
     
     if (!is_null($coinid)) {
@@ -460,7 +462,9 @@ function yaamp_rpc_network_hashrate($coin, $ttl = 60)
 	if (!empty($remote->error)) return null;
 
 	$rate = null;
-	if (yaamp_is_nebhash_coin($coin)) {
+	if (($coin->algo ?? '') === 'progpowz') {
+		$rate = $remote->getnetworkhashps();
+	} else if (yaamp_is_nebhash_coin($coin)) {
 		$rate = yaamp_neb_network_hashrate($remote, 120);
 	} else if ($coin->rpcencoding === 'GETH') {
 		$rate = yaamp_geth_network_hashrate($remote);
@@ -502,7 +506,7 @@ function yaamp_coin_nethash($coin , $coin_powlimit_bits = null , $coin_difficult
 
 	// NEB difficulty is already expected hashes per block; do not apply the
 	// Bitcoin 2^32 powlimit multiplier when the node RPC is unavailable.
-	if (yaamp_is_nebhash_coin($coin)) {
+	if (yaamp_is_nebhash_coin($coin) || ($coin->algo ?? '') === 'progpowz') {
 		$blocktime = $coin->block_time ? $coin->block_time : max(min($coin->actual_ttf, 60), 30);
 		if ($coin->difficulty > 0 && $blocktime > 0) return $coin->difficulty / $blocktime;
 		return 0;

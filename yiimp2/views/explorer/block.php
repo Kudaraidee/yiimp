@@ -4,6 +4,8 @@ use app\components\rpc\WalletRPC;
 use yii\helpers\Html;
 
 if (!$coin) return Yii::$app->controller->goHome();
+if ($coin->algo === 'progpowz') { require __DIR__ . '/zano-block.php'; return; }
+
 
 $this->title = $coin->name . ' block explorer';
 $isTailwind  = Yii::$app->LayoutManager->isTailwind();

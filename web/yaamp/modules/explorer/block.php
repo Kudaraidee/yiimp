@@ -1,6 +1,8 @@
 <?php
 
 if (!$coin) return;
+if ($coin->algo === 'progpowz') { require dirname(__DIR__, 4) . '/yiimp2/views/explorer/zano-block.php'; return; }
+
 
 $this->pageTitle = $coin->name." block explorer";
 

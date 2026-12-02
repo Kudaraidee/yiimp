@@ -45,8 +45,12 @@ foreach($list as $peer)
 
 asort($addnode);
 
+if ($remote->type === 'Zano') {
+    $addnode[] = 'Peer count: ' . (int) arraySafeVal($info, 'connections', 0);
+    $addnode[] = 'Client: Zano ' . arraySafeVal($info, 'version', '');
+}
 echo '<pre>';
-echo implode("\n",$addnode);
+echo htmlspecialchars(implode("\n",$addnode), ENT_QUOTES, 'UTF-8');
 echo '</pre>';
 
 echo '</div>';

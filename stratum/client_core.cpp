@@ -107,7 +107,7 @@ void client_speed_add(YAAMP_CLIENT *client, double difficulty)
 {
 	int now = time(NULL);
 	client_speed_roll(client, now);
-	double hashes = difficulty / g_current_algo->diff_multiplier * 4294967296.0;
+	double hashes = is_zano ? difficulty : difficulty / g_current_algo->diff_multiplier * 4294967296.0;
 	client->speed_slots[0] += hashes;
 	client->speed_share_slots[0]++;
 	client->speed_sq_slots[0] += hashes * hashes;

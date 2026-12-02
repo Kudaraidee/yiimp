@@ -60,7 +60,7 @@ class YiimpUtils extends Component
 
 	public function get_algo_list() {
 
-	$cached_algolist = Yii::$app->cache->get("YIIMP_algo_list");
+	$cached_algolist = Yii::$app->cache->get("YIIMP_algo_list_v2");
 	if($cached_algolist) return $cached_algolist;
 
 	$algoslist = (new \yii\db\Query())
@@ -68,21 +68,21 @@ class YiimpUtils extends Component
 				->from('algos')->all();
 
 	if($algoslist) {
-		Yii::$app->cache->set("YIIMP_algo_list", $algoslist);
+		Yii::$app->cache->set("YIIMP_algo_list_v2", $algoslist, 60);
 		return $algoslist;
 	}
 
 	/* Default Array for Algos */
 	$algoslist = [ ['name' => 'sha256',	'color' => '#d0d0a0', 'speedfactor' => 1 , 'port' => 3333, 'visible' => 0], ];
 
-	Yii::$app->cache->set("YIIMP_algo_list", $algoslist);
+	Yii::$app->cache->set("YIIMP_algo_list_v2", $algoslist, 60);
 	return $algoslist;
 	}
 
 	public function get_algos( $only_visible = false) {
 		
-		if ($only_visible) $storage_name = "YIIMP_visible_algos";
-		else $storage_name = "YIIMP_unvisible_algos";
+		if ($only_visible) $storage_name = "YIIMP_visible_algos_v2";
+		else $storage_name = "YIIMP_unvisible_algos_v2";
 		
 		$algos = Yii::$app->cache->get($storage_name);
 		if($algos) return $algos;
@@ -98,7 +98,7 @@ class YiimpUtils extends Component
 		}
 		
 		if($algos) {
-			Yii::$app->cache->set($storage_name, $algos);
+			Yii::$app->cache->set($storage_name, $algos, 60);
 		}
 		
 		return $algos;
@@ -106,7 +106,7 @@ class YiimpUtils extends Component
 
 	public function getAlgoColors($algo) {
     
-		$algo_colors = Yii::$app->cache->get("YIIMP_algo_colors");
+		$algo_colors = Yii::$app->cache->get("YIIMP_algo_colors_v2");
 		if(!$algo_colors) {
 			$algoslist = $this->get_algo_list();
 			if ($algoslist) {
@@ -116,7 +116,7 @@ class YiimpUtils extends Component
 			}
 			
 			if($algo_colors) {
-				Yii::$app->cache->set("YIIMP_algo_colors", $algo_colors);
+				Yii::$app->cache->set("YIIMP_algo_colors_v2", $algo_colors, 60);
 			}
 		}
 		
@@ -130,7 +130,7 @@ class YiimpUtils extends Component
 
 	public function getAlgoPort($algo) {
 		
-		$algo_ports = Yii::$app->cache->get("YIIMP_algo_ports");
+		$algo_ports = Yii::$app->cache->get("YIIMP_algo_ports_v2");
 		if(!$algo_ports) {
 			$algoslist = $this->get_algo_list();
 			if ($algoslist) {
@@ -140,7 +140,7 @@ class YiimpUtils extends Component
 			}
 			
 			if($algo_ports) {
-				Yii::$app->cache->set("YIIMP_algo_ports", $algo_ports);
+				Yii::$app->cache->set("YIIMP_algo_ports_v2", $algo_ports, 60);
 			}
 		}
 		
@@ -424,6 +424,7 @@ class YiimpUtils extends Component
 	public function hashrate_constant($algo=null)
 	{
 		switch ($algo) {
+			case 'progpowz':
 			case 'nebhash':
 				// NEB share difficulty is already the expected hash count
 				// (2^256 / 256-bit target). The generic Bitcoin scale below
@@ -447,6 +448,7 @@ class YiimpUtils extends Component
 
 	public function hashrate_constant_coin($algo=null, $coinid=null)
 	{
+		if ($algo === 'progpowz') return 1;
 		$coin_powlimit_bits = null;
 		
 		if (!is_null($coinid)) {
@@ -547,7 +549,7 @@ class YiimpUtils extends Component
 
 		// NEB difficulty is already expected hashes per block, so it must not
 		// be multiplied by the Bitcoin powlimit (2^32) if RPC is unavailable.
-		if (($coin->algo ?? null) === 'nebhash' || ($coin->symbol ?? null) === 'NEB') {
+		if (in_array($coin->algo ?? null, ['nebhash', 'progpowz'], true) || ($coin->symbol ?? null) === 'NEB') {
 			$blocktime = $coin->block_time ? $coin->block_time : max(min($coin->actual_ttf, 60), 30);
 			if (!empty($coin->difficulty) && $blocktime > 0) {
 				return (float) ($coin->difficulty / $blocktime);

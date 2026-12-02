@@ -197,6 +197,10 @@ class PaymentService
             Yii::warning("payment: can't connect to {$coin->symbol} wallet", __CLASS__);
             return;
         }
+        if ($remote->type === 'Zano' && (empty($info['wallet_ready']) || !isset($info['balance']))) {
+            Yii::warning('ZANO payout deferred: ' . ($info['wallet_error'] ?? 'node or wallet is syncing'), __CLASS__);
+            return;
+        }
 
         // NEB has no Bitcoin wallet RPC; the balance comes from the local
         // neb-wallet CLI via WalletRPC::getinfo(). Do not debit users when the
@@ -230,7 +234,7 @@ class PaymentService
 
         // Coins that do not support sendmany or have a payout_max cap
         $sendToAddressCoins = ['BITC','BNODE','BOD','DIME','BTCRY','IOTS','ECC','ADOT','SAPP','CURVE','CBE','PEPEW'];
-        $useSendToAddress   = $isGeth || !empty($coin->payout_max) || in_array($coin->symbol, $sendToAddressCoins, true);
+        $useSendToAddress   = $isGeth || $remote->type === 'Zano' || !empty($coin->payout_max) || in_array($coin->symbol, $sendToAddressCoins, true);
 
         if ($useSendToAddress) {
             foreach ($users as $user) {
@@ -249,6 +253,9 @@ class PaymentService
                         Yii::warning("RPC {$error}, {$user->username}, {$amount}", __CLASS__);
                         if ($isNeb) {
                             throw new \RuntimeException("NEB payout failed: " . ($error ?: 'neb-wallet returned no txid'));
+                        }
+                        if ($remote->type === 'Zano') {
+                            throw new \RuntimeException('Zano payout failed: ' . ($error ?: 'no txid returned'));
                         }
                         if ($isGeth) {
                             throw new \RuntimeException("GETH payout failed: " . ($error ?: 'no txid returned'));
@@ -492,7 +499,7 @@ class PaymentService
         }
 
         if (!empty($retryAddresses)) {
-            if ($isGeth) {
+            if ($isGeth || $remote->type === 'Zano') {
                 // A timed-out raw transaction may already be on chain; batch
                 // retries are impossible and would double-pay users.
                 Yii::warning("GETH: failed payouts for {$coin->symbol} require manual review, skipping sendmany retry", __CLASS__);

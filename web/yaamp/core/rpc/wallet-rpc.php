@@ -35,6 +35,14 @@ class WalletRPC {
 		if (is_object($userOrCoin)) {
 
 			$coin = $userOrCoin;
+			if (($coin->algo ?? '') === 'progpowz' || strtoupper((string) ($coin->rpcencoding ?? '')) === 'ZANO') {
+				// The shared adapter has no Yii dependencies.
+				require_once dirname(__DIR__, 4).'/yiimp2/components/rpc/ZanoRPC.php';
+				$this->type = 'Zano';
+				$this->coin = $coin;
+				$this->rpc = new \app\components\rpc\ZanoRPC($coin);
+				return;
+			}
 			switch ($coin->rpcencoding) {
 			case 'GETH':
 			case 'NIRO':
@@ -675,6 +683,11 @@ class WalletRPC {
 
 	function __call($method, $params)
 	{
+		if ($this->type === 'Zano') {
+			$result = $this->rpc->call($method, $params);
+			$this->error = $this->rpc->getError();
+			return $result;
+		}
 		if (stripos($method, "dump") !== false || stripos($method, "backupwallet") !== false) {
 			$this->error = "$method not authorized!";
 			debuglog("$method rpc method is not authorized!");

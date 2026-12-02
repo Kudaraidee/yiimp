@@ -43,6 +43,7 @@ double coind_nethash(YAAMP_COIND *coind)
 	if (coind->network_hash > 0) return coind->network_hash;
 
 	int blocktime = (coind->blocktime)? coind->blocktime : std::max(std::min(coind->actual_ttf, 60), 30);
+	if (is_zano) return coind->difficulty / blocktime;
 	int powlimit_bits = 32;
 
 	if (coind->powlimit_bits) powlimit_bits = coind->powlimit_bits;

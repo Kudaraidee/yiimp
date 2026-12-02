@@ -39,6 +39,7 @@ function BackendCoinsUpdate()
 
 		$remote = new WalletRPC($coin);
 		if(!$remote) continue;
+		$isZanoRpc = $remote->type === 'Zano';
 
 		$info = $remote->getinfo();
 		if(!$info && $coin->enable)
@@ -98,13 +99,14 @@ function BackendCoinsUpdate()
 			$coin->difficulty = 1;
 
 		$coin->errors = isset($info['errors'])? $info['errors']: '';
+		if ($isZanoRpc && !$coin->errors) $coin->errors = $info['wallet_error'] ?? '';
 		// filter warnings
 		if (strstr($coin->errors,'check your network connection') !== false) $coin->errors = '';
 
 		$coin->txfee = isset($info['paytxfee'])? $info['paytxfee']: '';
 		$coin->connections = isset($info['connections'])? $info['connections']: '';
 		$coin->multialgos = (int) isset($info['pow_algo_id']);
-		$coin->balance = isset($info['balance'])? $info['balance']: 0;
+		if (!$isZanoRpc || isset($info['balance'])) $coin->balance = isset($info['balance'])? $info['balance']: 0;
 		$coin->stake = isset($info['stake'])? $info['stake'] : $coin->stake;
 		$coin->mint = dboscalar("select sum(amount) from blocks where coin_id=$coin->id and category='immature'");
 
@@ -114,6 +116,13 @@ function BackendCoinsUpdate()
 			$coin->master_wallet = $remote->getaccountaddress($coin->account);
 		}
 
+		if ($isZanoRpc) {
+			$coin->rpcencoding = 'ZANO';
+			$coin->hassubmitblock = 1;
+			$coin->auxpow = 0;
+			$coin->usememorypool = 0;
+			$coin->target_height = $info['target_height'];
+		}
 		if((is_null($coin->rpcencoding)) || ($coin->rpcencoding == ''))
 		{
 			// load presets for various coins
@@ -167,7 +176,7 @@ function BackendCoinsUpdate()
 		// as submitblock/getauxblock/getblocktemplate. Skip those probes; the
 		// GETH/NIRO readiness branch below still handles auto_ready.
 		$isEthRpc = in_array(strtoupper((string) $coin->rpcencoding), ['GETH', 'NIRO'], true);
-		$skipBitcoinProbes = $isEthRpc || $isNebRpc;
+		$skipBitcoinProbes = $isEthRpc || $isNebRpc || $isZanoRpc;
 
 		if(!$skipBitcoinProbes && is_null($coin->hassubmitblock))
 		{
@@ -188,7 +197,7 @@ function BackendCoinsUpdate()
 				$coin->auxpow = true;
 		}
 
-        if ($isEthRpc || $isNebRpc) {
+        if ($isEthRpc || $isNebRpc || $isZanoRpc) {
             // geth/NIRO/NEB have no Bitcoin getblocktemplate; leave $template
             // empty so their readiness branch below only checks connectivity.
             $template = false;
@@ -221,7 +230,12 @@ function BackendCoinsUpdate()
         }
         // Change for segwit end
 
-		if($template && isset($template['coinbasevalue']))
+		if ($isZanoRpc) {
+			$coin->auto_ready = !empty($info['synced']);
+			$coin->block_time = $coin->actual_ttf = 120;
+			if (!empty($info['block_reward'])) $coin->reward = (float) $info['block_reward'] / 1e12 * ($coin->reward_mul ?: 1);
+		}
+		else if($template && isset($template['coinbasevalue']))
 		{
 			$coin->reward = $template['coinbasevalue']/100000000*$coin->reward_mul;
 
@@ -425,6 +439,7 @@ function BackendCoinsUpdate()
 			debuglog($coin->symbol." wallet is missing blocks in info-array");
 		}
 
+		if ($isZanoRpc) $coin->actual_ttf = 120;
 		$coin->version = substr($info['version'], 0, 32);
 
 		if($coin->powend_height > 0 && $coin->block_height > $coin->powend_height) {
@@ -464,7 +479,7 @@ function BackendCoinsUpdate()
 		if($coin->network_hash) {
 			// NEB's difficulty is 2^256/target, i.e. hashes per block, so
 			// its TTF is difficulty/network_hash without the Bitcoin 2^32.
-			$ttf_factor = yaamp_is_nebhash_coin($coin) ? 1.0 : 0x100000000;
+			$ttf_factor = (yaamp_is_nebhash_coin($coin) || $coin->algo === 'progpowz') ? 1.0 : 0x100000000;
 			$coin->network_ttf = intval($coin->difficulty * $ttf_factor / $coin->network_hash);
 			if($coin->network_ttf > 2147483647) $coin->network_ttf = 2147483647;
 		}

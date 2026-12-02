@@ -50,6 +50,10 @@ echo "</tr>";
 echo "</thead>";
 
 $remote = new WalletRPC($coin);
+if ($coin->algo === 'progpowz' && !$coin->auto_ready) {
+    echo '<p class="zano-sync-status">Zano syncing: ' . (int) $coin->block_height . ' / ' . (int) $coin->target_height . ' blocks. Block details will be available after synchronization.</p>';
+}
+
 if (!$start || $start > $coin->block_height)
 	$start = $coin->block_height;
 for($i = $start; $i > max(1, $start-21); $i--)
@@ -62,7 +66,7 @@ for($i = $start; $i > max(1, $start-21); $i--)
 
 	$d = datetoa2($block['time']);
 	$confirms = isset($block['confirmations'])? $block['confirmations']: '';
-	$tx = count($block['tx']);
+	$tx = $coin->algo === 'progpowz' ? '—' : count($block['tx']);
 	$diff = $block['difficulty'];
 	$algo = versionToAlgo($coin, $block['version']);
 	$type = '';
@@ -70,6 +74,7 @@ for($i = $start; $i > max(1, $start-21); $i--)
 	else if (isset($block['auxpow'])) $type = 'Aux';
 	else if (isset($block['mint']) || strstr(arraySafeVal($block,'flags',''), 'proof-of-stake')) $type = 'PoS';
 
+	if ($coin->algo === 'progpowz') $type = '—';
 	// nonce 256bits
 	if ($type == '' && $coin->symbol=='ZEC') $type = 'PoW';
 

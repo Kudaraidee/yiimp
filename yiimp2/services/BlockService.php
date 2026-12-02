@@ -276,6 +276,15 @@ class BlockService
             $block->category = 'orphan';
             $remote          = new WalletRPC($coin);
             $blockExt        = $remote->getblock($block->blockhash);
+            if ($remote->type === 'Zano' && !$blockExt) {
+                // A busy/syncing node is not evidence of an orphan.
+                continue;
+            }
+            if ($remote->type === 'Zano' && $blockExt['confirmations'] < 0) {
+                $block->amount = 0;
+                $block->save();
+                continue;
+            }
             $blockAge        = time() - $block->time;
 
             if ($coin->rpcencoding === 'DCR' && $blockAge < 2000) {
@@ -319,6 +328,7 @@ class BlockService
             $tx = $coin->algo === 'nebhash'
                 ? $remote->gettransaction($txid, $block->height)
                 : $remote->gettransaction($txid);
+            if ($remote->type === 'Zano' && !$tx) continue;
             if (!$tx || !isset($tx['details'][0])) {
                 $block->amount = 0;
                 $block->save();
@@ -412,6 +422,7 @@ class BlockService
             $tx = $coin->algo === 'nebhash'
                 ? $remote->gettransaction($block->txhash, $block->height)
                 : $remote->gettransaction($block->txhash);
+            if ($remote->type === 'Zano' && !$tx) continue;
 
             if (!$tx && $block->category !== 'orphan') {
                 if ($coin->enable) {
