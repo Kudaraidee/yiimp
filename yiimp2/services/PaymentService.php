@@ -80,6 +80,13 @@ class PaymentService
             return;
         }
 
+        // Installing the central-wallet journal selects direct miner payouts.
+        // Never clear miner balances through the old exchange-aggregation rail.
+        if (Yii::$app->db->schema->getTableSchema('central_wallet_payouts', true) !== null) {
+            Yii::warning('SafeTrade aggregate payouts are disabled while the central-wallet journal is installed', __CLASS__);
+            return;
+        }
+
         $minWithdraw = max(0.000001, (float) $settings->exchangeGet('safetrade', 'withdraw_min_usdt', 3));
         $fee         = max(0.0, (float) $settings->exchangeGet('safetrade', 'withdraw_fee_usdt', 1));
         $address     = trim((string) $settings->exchangeGet('safetrade', 'withdraw_usdt_address', ''));
@@ -184,6 +191,10 @@ class PaymentService
      */
     public function payCoin(Coins $coin): void
     {
+        if ($coin->symbol === 'USDT' && Yii::$app->db->schema->getTableSchema('central_wallet_payouts', true) !== null) {
+            // USDT quote balances are settled only by verified central-wallet receipts.
+            return;
+        }
         $remote = new \app\components\rpc\WalletRPC($coin);
         $info   = $remote->getinfo();
         $isNeb  = ($coin->algo ?? '') === 'nebhash' || ($coin->symbol ?? '') === 'NEB';

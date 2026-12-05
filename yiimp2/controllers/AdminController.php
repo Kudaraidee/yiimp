@@ -79,6 +79,7 @@ class AdminController extends BaseController
      */
     public function actionDashboard()
 	{
+        $this->requireAdmin();
 		return $this->render('dashboard');
 	}
 
@@ -120,6 +121,7 @@ class AdminController extends BaseController
     /* Dashboard sub-parts */
     public function actionCommon_results()
 	{  
+        $this->requireAdmin();
         return $this->renderPartial('common_results');
 	}
 
@@ -666,6 +668,50 @@ class AdminController extends BaseController
 	}
 
 	/////////////////////////////////////////////////
+
+    /** BSC balance monitoring; access is restricted to pool administrators. */
+    public function actionCentral_wallet(): string
+    {
+        $this->requireAdmin();
+        $params = ['wallet' => (new \app\services\CentralWalletService())->status()];
+        if (Yii::$app->request->isAjax) {
+            return $this->renderPartial('_central_wallet_status', $params);
+        }
+        return $this->render('central_wallet', $params);
+    }
+
+    /** Admin-only, CSRF-protected journal operations and explicit payout confirmations. */
+    public function actionCentral_payout(): array
+    {
+        $this->requireAdmin();
+        if (!Yii::$app->request->isPost) throw new \yii\web\MethodNotAllowedHttpException('Use POST');
+        if (!Yii::$app->request->validateCsrfToken()) throw new \yii\web\BadRequestHttpException('Invalid CSRF token');
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        try {
+            $service = new \app\services\CentralPayoutService();
+            $request = Yii::$app->request;
+            $id = (int) $request->post('id', 0);
+            $result = match ((string) $request->post('operation', '')) {
+                'overview' => $service->overview(),
+                'prepare' => $service->prepare((int) $request->post('account_id', 0)),
+                'submit' => $service->submit($id, (string) $request->post('hash', '')),
+                'pay' => $service->payWithKeystore($id, (string) $request->post('confirm_recipient', ''), (string) $request->post('confirm_amount', '')),
+                'check' => $service->reconcile($id),
+                'cancel' => $service->cancel($id, $request->post('never_sent') === '1'),
+                default => throw new \InvalidArgumentException('Unknown operation'),
+            };
+            return ['ok'=>true, 'result'=>$result];
+        } catch (\Throwable $e) {
+            Yii::$app->response->statusCode = 400;
+            // SQL and infrastructure details must not be exposed to the browser.
+            if ($e instanceof \yii\db\Exception) {
+                Yii::error($e->getMessage(), __METHOD__);
+                return ['ok'=>false,'error'=>'The payout journal is unavailable. Check the database migration and server log.'];
+            }
+            return ['ok'=>false,'error'=>$e instanceof \RuntimeException || $e instanceof \InvalidArgumentException
+                ? $e->getMessage() : 'Could not process the payout. Refresh and check its status before trying again.'];
+        }
+    }
 
 	public function actionCoinwallets()
 	{

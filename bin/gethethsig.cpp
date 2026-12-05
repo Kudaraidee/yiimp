@@ -1,14 +1,14 @@
-// gethethsig - sign an Ethereum-style legacy (type 0) transfer from a V3 keystore.
+// gethethsig - sign Ethereum legacy transactions from V3 or OpenCode v1 keystores.
 //
 // Built against OpenSSL 1.1/3 and the sph keccak implementation shipped with
 // yiimp's stratum tree. It never talks to the network and never prints the
-// private key; it only prints the signed raw transaction (or the derived
-// address with --check-only).
+// private key; it prints signed bytes (optionally JSON with their hash), or the derived
+// address with --check-only.
 //
 // Usage:
 //   gethethsig --keystore FILE --password-file FILE [--expected-address 0x..]
 //              --to 0x.. --value-wei DECIMAL --nonce N
-//              --gas-price DECIMAL --gas-limit N --chain-id N [--check-only]
+//              --gas-price DECIMAL --gas-limit N --chain-id N [--data 0x..] [--json] [--check-only]
 //
 // Exit status: 0 on success, 1 on any error. Errors go to stderr.
 
@@ -57,7 +57,7 @@ std::string hex_encode(const unsigned char *data, size_t len)
 bool hex_decode(const std::string &in, std::vector<unsigned char> &out)
 {
     std::string s = in;
-    if (s.size() > 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
+    if (s.size() >= 2 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
         s.erase(0, 2);
     if (s.size() % 2) return false;
     out.clear();
@@ -142,8 +142,11 @@ size_t json_object(const std::string &s, const char *key, size_t from = 0)
 
 bool bn_to_bytes(const char *decimal, std::vector<unsigned char> &out, bool minimal)
 {
+    if (!decimal || !*decimal || strlen(decimal) > 78 ||
+        !std::all_of(decimal, decimal + strlen(decimal), [](unsigned char c) { return c >= '0' && c <= '9'; })) return false;
     BIGNUM *bn = NULL;
     if (!BN_dec2bn(&bn, decimal)) return false;
+    if (BN_num_bits(bn) > 256) { BN_free(bn); return false; }
     if (BN_is_zero(bn)) {
         out.clear();
         if (!minimal) out.push_back(0);
@@ -207,11 +210,13 @@ bool parse_args(int argc, char **argv, std::string &keystore,
                 std::string &password_file, std::string &expected,
                 std::string &to, std::string &value, std::string &nonce,
                 std::string &gas_price, std::string &gas_limit,
-                std::string &chain_id, bool &check_only)
+                std::string &chain_id, std::string &data, bool &json_output, bool &check_only)
 {
     keystore = password_file = expected = to = value = nonce = gas_price =
         gas_limit = chain_id = "";
     check_only = false;
+    json_output = false;
+    data = "0x";
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         auto next = [&](std::string &dst) -> bool {
@@ -228,6 +233,8 @@ bool parse_args(int argc, char **argv, std::string &keystore,
         else if (a == "--gas-price") { if (!next(gas_price)) return false; }
         else if (a == "--gas-limit") { if (!next(gas_limit)) return false; }
         else if (a == "--chain-id") { if (!next(chain_id)) return false; }
+        else if (a == "--data") { if (!next(data)) return false; }
+        else if (a == "--json") { json_output = true; }
         else if (a == "--check-only") { check_only = true; }
         else return false;
     }
@@ -239,10 +246,10 @@ bool parse_args(int argc, char **argv, std::string &keystore,
 int main(int argc, char **argv)
 {
     std::string keystore_path, password_path, expected, to, value, nonce,
-        gas_price, gas_limit, chain_id;
-    bool check_only = false;
+        gas_price, gas_limit, chain_id, data;
+    bool check_only = false, json_output = false;
     if (!parse_args(argc, argv, keystore_path, password_path, expected, to,
-                    value, nonce, gas_price, gas_limit, chain_id, check_only)) {
+                    value, nonce, gas_price, gas_limit, chain_id, data, json_output, check_only)) {
         std::cerr << "gethethsig: invalid arguments\n";
         return 1;
     }
@@ -257,6 +264,40 @@ int main(int argc, char **argv)
            (password.back() == '\n' || password.back() == '\r'))
         password.erase(password.size() - 1);
 
+    unsigned char privkey[32] = {0};
+    long long version = 0;
+    std::string custom_cipher;
+    if (json_number(json, "version", version) && version == 1 &&
+        json_string(json, "cipher", custom_cipher) && custom_cipher == "aes-256-gcm") {
+        std::string kdf, salt_hex, iv_hex, tag_hex, ciphertext_hex;
+        long long iterations = 0;
+        std::vector<unsigned char> salt, iv, tag, ciphertext;
+        if (!json_string(json, "kdf", kdf) || kdf != "pbkdf2-sha256" ||
+            !json_number(json, "iterations", iterations) || iterations < 10000 || iterations > 10000000 ||
+            !json_string(json, "salt", salt_hex) || !hex_decode(salt_hex, salt) || salt.size() != 16 ||
+            !json_string(json, "iv", iv_hex) || !hex_decode(iv_hex, iv) || iv.size() != 12 ||
+            !json_string(json, "tag", tag_hex) || !hex_decode(tag_hex, tag) || tag.size() != 16 ||
+            !json_string(json, "ciphertext", ciphertext_hex) || !hex_decode(ciphertext_hex, ciphertext) || ciphertext.size() != 32) {
+            std::cerr << "gethethsig: unsupported OpenCode keystore parameters\n";
+            return 1;
+        }
+        unsigned char key[32];
+        if (PKCS5_PBKDF2_HMAC(password.data(), (int)password.size(), salt.data(), (int)salt.size(),
+                              (int)iterations, EVP_sha256(), sizeof(key), key) != 1) {
+            std::cerr << "gethethsig: key derivation failed\n"; return 1;
+        }
+        EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+        int written = 0, final_len = 0;
+        bool valid = ctx && EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL) == 1 &&
+            EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, (int)iv.size(), NULL) == 1 &&
+            EVP_DecryptInit_ex(ctx, NULL, NULL, key, iv.data()) == 1 &&
+            EVP_DecryptUpdate(ctx, privkey, &written, ciphertext.data(), (int)ciphertext.size()) == 1 && written == 32 &&
+            EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, (int)tag.size(), tag.data()) == 1 &&
+            EVP_DecryptFinal_ex(ctx, privkey + written, &final_len) == 1 && final_len == 0;
+        if (ctx) EVP_CIPHER_CTX_free(ctx);
+        OPENSSL_cleanse(key, sizeof(key));
+        if (!valid) { OPENSSL_cleanse(privkey, sizeof(privkey)); std::cerr << "gethethsig: wrong password or corrupt keystore\n"; return 1; }
+    } else {
     size_t crypto = json_object(json, "crypto");
     if (crypto == std::string::npos) crypto = json_object(json, "Crypto");
     if (crypto == std::string::npos) {
@@ -287,7 +328,7 @@ int main(int argc, char **argv)
 
     std::vector<unsigned char> ciphertext, iv, salt, mac;
     if (cipher != "aes-128-ctr" || kdf != "scrypt" || dklen != 32 ||
-        !hex_decode(ciphertext_hex, ciphertext) || ciphertext.empty() ||
+        !hex_decode(ciphertext_hex, ciphertext) || ciphertext.size() != 32 ||
         !hex_decode(iv_hex, iv) || iv.size() != 16 ||
         !hex_decode(salt_hex, salt) || !hex_decode(mac_hex, mac) || mac.size() != 32) {
         std::cerr << "gethethsig: unsupported cipher/kdf parameters\n";
@@ -306,12 +347,11 @@ int main(int argc, char **argv)
     mac_input.insert(mac_input.end(), ciphertext.begin(), ciphertext.end());
     unsigned char mac_hash[32];
     keccak256(mac_input.data(), mac_input.size(), mac_hash);
-    if (std::memcmp(mac_hash, mac.data(), 32) != 0) {
+    if (CRYPTO_memcmp(mac_hash, mac.data(), 32) != 0) {
         std::cerr << "gethethsig: wrong password or corrupt keystore (MAC mismatch)\n";
         return 1;
     }
 
-    unsigned char privkey[32];
     EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
     int outlen = 0;
     if (!ctx ||
@@ -325,10 +365,16 @@ int main(int argc, char **argv)
         return 1;
     }
     EVP_CIPHER_CTX_free(ctx);
-
+    OPENSSL_cleanse(key, sizeof(key));
+    }
+    OPENSSL_cleanse(password.data(), password.size());
     EC_GROUP *group = EC_GROUP_new_by_curve_name(NID_secp256k1);
     BN_CTX *bnctx = BN_CTX_new();
     BIGNUM *priv = BN_bin2bn(privkey, 32, NULL);
+    OPENSSL_cleanse(privkey, sizeof(privkey));
+    if (!priv || BN_is_zero(priv) || BN_cmp(priv, EC_GROUP_get0_order(group)) >= 0) {
+        std::cerr << "gethethsig: invalid signing key\n"; return 1;
+    }
     EC_POINT *pub = EC_POINT_new(group);
     EC_POINT_mul(group, pub, priv, NULL, NULL, bnctx);
     std::vector<unsigned char> pubbuf(65);
@@ -364,8 +410,8 @@ int main(int argc, char **argv)
     }
     std::vector<unsigned char> to_bytes, value_bytes, nonce_bytes,
         gas_price_bytes, gas_limit_bytes, chain_bytes;
-    std::vector<unsigned char> empty_data;
-    if (!hex_decode(to, to_bytes) || to_bytes.size() != 20 ||
+    std::vector<unsigned char> empty_data, call_data;
+    if (data.size() > 8194 || !hex_decode(data, call_data) || !hex_decode(to, to_bytes) || to_bytes.size() != 20 ||
         !bn_to_bytes(value.c_str(), value_bytes, true) ||
         !bn_to_bytes(nonce.c_str(), nonce_bytes, true) ||
         !bn_to_bytes(gas_price.c_str(), gas_price_bytes, true) ||
@@ -385,7 +431,7 @@ int main(int argc, char **argv)
     append(payload, encode_unsigned(gas_limit_bytes));
     append(payload, rlp_string(to_bytes));
     append(payload, encode_unsigned(value_bytes));
-    append(payload, rlp_string(empty_data));
+    append(payload, rlp_string(call_data));
     append(payload, encode_unsigned(chain_bytes)); // v placeholder = chain id
     append(payload, rlp_string(empty_data)); // r placeholder = 0
     append(payload, rlp_string(empty_data)); // s placeholder = 0
@@ -400,6 +446,7 @@ int main(int argc, char **argv)
     EC_KEY_set_private_key(eckey, priv);
     EC_KEY_set_public_key(eckey, pub);
     ECDSA_SIG *sig = ECDSA_do_sign(msg, 32, eckey);
+    EC_KEY_free(eckey);
     if (!sig) {
         std::cerr << "gethethsig: ECDSA signing failed\n";
         return 1;
@@ -461,7 +508,7 @@ int main(int argc, char **argv)
         BN_free(x2); BN_free(x3); BN_free(seven); BN_free(rhs);
     }
     BN_free(rinv);
-    if (recid < 0) {
+    if (recid < 0 || recid > 1) {
         std::cerr << "gethethsig: cannot determine recovery id\n";
         return 1;
     }
@@ -478,18 +525,30 @@ int main(int argc, char **argv)
     vbuf.resize(BN_num_bytes(vbn));
     BN_bn2bin(vbn, &vbuf[0]);
 
+    // RLP integers must be minimal, including signatures with leading zero bytes.
+    while (rbuf.size() > 1 && rbuf.front() == 0) rbuf.erase(rbuf.begin());
+    while (sbuf.size() > 1 && sbuf.front() == 0) sbuf.erase(sbuf.begin());
     std::vector<unsigned char> signed_payload;
     append(signed_payload, encode_unsigned(nonce_bytes));
     append(signed_payload, encode_unsigned(gas_price_bytes));
     append(signed_payload, encode_unsigned(gas_limit_bytes));
     append(signed_payload, rlp_string(to_bytes));
     append(signed_payload, encode_unsigned(value_bytes));
-    append(signed_payload, rlp_string(empty_data));
+    append(signed_payload, rlp_string(call_data));
     append(signed_payload, encode_unsigned(vbuf));
     append(signed_payload, rlp_string(rbuf));
     append(signed_payload, rlp_string(sbuf));
 
     std::vector<unsigned char> raw = rlp_list(signed_payload);
-    std::cout << "0x" << hex_encode(raw.data(), raw.size()) << "\n";
+    if (json_output) {
+        unsigned char tx_hash[32];
+        keccak256(raw.data(), raw.size(), tx_hash);
+        std::cout << "{\"address\":\"0x" << hex_encode(pubhash + 12, 20)
+                  << "\",\"raw_transaction\":\"0x" << hex_encode(raw.data(), raw.size())
+                  << "\",\"tx_hash\":\"0x" << hex_encode(tx_hash, 32) << "\"}\n";
+    } else {
+        std::cout << "0x" << hex_encode(raw.data(), raw.size()) << "\n";
+    }
+    BN_clear_free(priv);
     return 0;
 }

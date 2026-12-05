@@ -38,6 +38,14 @@ if (!$refcoin) {
 $isQuoteWallet = $userCoinId <= 0
     || strtoupper((string) ($refcoin->symbol ?? '')) === $quoteSymbol;
 
+$payoutLink = static function ($payout, int $length) use ($refcoin): string {
+    $label = Html::encode(substr((string)$payout->tx, 0, $length)) . '…';
+    if ($payout->memoid === 'bsc-central' && preg_match('/^0x[0-9a-f]{64}$/iD', (string)$payout->tx)) {
+        return Html::a($label, 'https://bscscan.com/tx/' . $payout->tx, ['target'=>'_blank','rel'=>'noopener noreferrer']);
+    }
+    return $refcoin ? $refcoin->createExplorerLink($label, ['txid'=>$payout->tx], [], true) : $label;
+};
+
 if (!YIIMP_ALLOW_EXCHANGE && $user->coinid == 6 && $defaultAlgo !== 'sha256') {
     $errMsg = 'This pool does not convert/trade currencies. You will not receive payments using this BTC address.';
     if ($isLegacy) {
@@ -210,7 +218,7 @@ $fmtUsdt = function ($v) {
 <tr>
     <td title="<?= Html::encode(date('Y-m-d H:i:s', (int) $p->time)) ?> UTC"><span class="wl-val"><?= Html::encode(strip_tags($conv->datetoa2($p->time))) ?> ago</span><span class="wl-cap">paid</span></td>
     <td><span class="wl-val"><?= Html::encode($conv->bitcoinvaluetoa($p->amount)) ?></span><span class="wl-cap"><?= Html::encode($sym) ?></span></td>
-    <td class="wl-left"><span class="wl-val" style="font-size:10px;"><?= $refcoin->createExplorerLink(Html::encode(substr($p->tx, 0, 30)) . '…', ['txid' => $p->tx], [], true) ?></span></td>
+    <td class="wl-left"><span class="wl-val" style="font-size:10px;"><?= $payoutLink($p, 30) ?></span></td>
 </tr>
 <?php endforeach; if (!$payouts): ?>
 <tr><td colspan="3" class="wl-empty">No Payouts Found</td></tr>
@@ -230,7 +238,7 @@ $fmtUsdt = function ($v) {
 <tr>
     <td title="<?= Html::encode(date('Y-m-d H:i:s', (int) $p->time)) ?> UTC"><span class="wl-val"><?= Html::encode(strip_tags($conv->datetoa2($p->time))) ?> ago</span></td>
     <td><span class="wl-val"><?= Html::encode($conv->bitcoinvaluetoa($p->amount)) ?></span></td>
-    <td class="wl-left"><span class="wl-val" style="font-size:10px;"><?= $refcoin->createExplorerLink(Html::encode(substr($p->tx, 0, 30)) . '…', ['txid' => $p->tx], [], true) ?></span></td>
+    <td class="wl-left"><span class="wl-val" style="font-size:10px;"><?= $payoutLink($p, 30) ?></span></td>
 </tr>
 <?php endforeach ?>
 <tr class="wl-total"><td><span class="wl-val">Total extra</span></td><td><span class="wl-val"><?= Html::encode($conv->bitcoinvaluetoa($extraTotal)) ?></span></td><td></td></tr>
@@ -316,7 +324,7 @@ $fmtUsdt = function ($v) {
         <td class="text-end small text-muted"><?= $conv->datetoa2($p->time) ?> ago</td>
         <td class="text-end small font-monospace fw-semibold"><?= $conv->bitcoinvaluetoa($p->amount) ?></td>
         <td class="small font-monospace"><?php if ($refcoin): ?>
-            <?= $refcoin->createExplorerLink(Html::encode(substr($p->tx, 0, 36)) . '…', ['txid' => $p->tx], [], true) ?>
+            <?= $payoutLink($p, 36) ?>
         <?php endif ?></td>
     </tr>
     <?php endforeach ?>
@@ -336,7 +344,7 @@ $fmtUsdt = function ($v) {
         <td class="text-end small text-muted"><?= $conv->datetoa2($p->time) ?> ago</td>
         <td class="text-end small font-monospace text-danger fw-semibold"><?= $conv->bitcoinvaluetoa($p->amount) ?></td>
         <td class="small font-monospace"><?php if ($refcoin): ?>
-            <?= $refcoin->createExplorerLink(Html::encode(substr($p->tx, 0, 36)) . '…', ['txid' => $p->tx], [], true) ?>
+            <?= $payoutLink($p, 36) ?>
         <?php endif ?></td>
     </tr>
     <?php endforeach ?>
@@ -447,7 +455,7 @@ $fmtUsdt = function ($v) {
         </span>
         <span class="font-mono text-gray-400 dark:text-gray-500 truncate min-w-0">
             <?php if ($refcoin): ?>
-                <?= $refcoin->createExplorerLink(Html::encode(substr($p->tx, 0, 32)) . '…', ['txid' => $p->tx], [], true) ?>
+                <?= $payoutLink($p, 32) ?>
             <?php endif ?>
         </span>
     </div>
@@ -468,7 +476,7 @@ $fmtUsdt = function ($v) {
         <span class="font-mono font-semibold text-red-600 dark:text-red-400 shrink-0"><?= $conv->bitcoinvaluetoa($p->amount) ?></span>
         <span class="font-mono text-gray-400 dark:text-gray-500 truncate min-w-0">
             <?php if ($refcoin): ?>
-                <?= $refcoin->createExplorerLink(Html::encode(substr($p->tx, 0, 32)) . '…', ['txid' => $p->tx], [], true) ?>
+                <?= $payoutLink($p, 32) ?>
             <?php endif ?>
         </span>
     </div>

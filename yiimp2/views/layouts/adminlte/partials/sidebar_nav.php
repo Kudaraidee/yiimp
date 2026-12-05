@@ -35,6 +35,7 @@ $publicNav = [
 $adminNav = [
     ['dashboard',     'Dashboard',  '/admin/dashboard'],
     ['wallets',       'Wallets',    '/admin/coinwallets'],
+    ['wallets',       'Central Wallet', '/admin/central_wallet'],
     ['coins',         'Coins',      '/admin/coinlist'],
     ['exchange',      'Exchange',   '/admin/exchange'],
     ['balances',      'Balances',   '/admin/balances'],

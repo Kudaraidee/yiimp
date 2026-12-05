@@ -112,6 +112,7 @@ $serverJson = json_encode($server);
     </div>
     <div id="cw-bar-links">
         <?= str_replace('&nbsp;', '', Yii::$app->ViewUtils->getAdminSideBarLinks()) ?>
+        <a href="/admin/central_wallet">Central Wallet</a>
         <a href="/admin/emptymarkets">Empty Markets</a>
         <a class="cw-create" href="/admin/coinwallet_create">+ Create coin</a>
     </div>

@@ -226,3 +226,15 @@ $configAlgoNormCoef = [
 // The secret file must be readable by PHP and contain the wallet --jwt-secret.
 // define('YIIMP_ZANO_WALLET_RPC_URL', 'http://127.0.0.1:11212/json_rpc');
 // define('YIIMP_ZANO_WALLET_JWT_SECRET_FILE', '/etc/yiimp/zano-wallet-jwt.secret');
+
+// Central USDT wallet balance monitoring (address uses safetrade-withdraw_usdt_address).
+// define('YIIMP_CENTRAL_WALLET_RPC_URL', 'https://bsc-dataseed.bnbchain.org');
+
+// Optional server-side signing, invoked only by an admin's explicit payout confirmation.
+// Supports OpenCode AES-256-GCM/PBKDF2 v1 and Ethereum V3/scrypt keystores.
+// Keep both files outside the web root (directory 0700, files 0600).
+// Build bin/gethethsig.cpp with bin/build-gethethsig.sh; the helper never uses the network.
+// define('YIIMP_CENTRAL_PAYOUT_MODE', 'keystore'); // default: browser
+// define('YIIMP_CENTRAL_KEYSTORE_FILE', '/etc/yiimp/payout-wallet/keystore.json');
+// define('YIIMP_CENTRAL_PASSWORD_FILE', '/etc/yiimp/payout-wallet/passphrase.txt');
+// define('YIIMP_CENTRAL_SIGNER_BIN', '/usr/local/bin/gethethsig');

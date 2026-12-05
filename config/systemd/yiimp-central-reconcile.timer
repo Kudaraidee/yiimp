@@ -1,0 +1,12 @@
+[Unit]
+Description=Check submitted Yiimp central-wallet payout receipts every minute
+PartOf=yiimp.target
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=60
+AccuracySec=5
+Unit=yiimp-central-reconcile.service
+
+[Install]
+WantedBy=yiimp.target

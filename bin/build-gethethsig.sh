@@ -13,6 +13,6 @@ cc -O2 -c -I"$ROOT/stratum/third_party/sph" \
 c++ -std=c++17 -O2 -w \
 	-I"$ROOT/stratum/third_party/sph" \
 	"$ROOT/bin/gethethsig.cpp" "$WORK/sph_keccak.o" \
-	-o "$ROOT/bin/gethethsig" -lcrypto
+	-o "${GETH_SIGNER_OUTPUT:-$ROOT/bin/gethethsig}" -lcrypto
 
-echo "built $ROOT/bin/gethethsig"
+echo "built ${GETH_SIGNER_OUTPUT:-$ROOT/bin/gethethsig}"
