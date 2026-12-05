@@ -334,6 +334,8 @@ function yaamp_coin_image_url($coin)
 	$root      = defined('YAAMP_HTDOCS') ? YAAMP_HTDOCS : dirname(dirname(dirname(__DIR__)));
 	$canonical = yaamp_coin_image_symbol($coin);
 	if ($canonical !== '' && is_file($root . $canonical)) return $canonical;
+	$webp = $canonical !== '' ? substr($canonical, 0, -4) . '.webp' : '';
+	if ($webp !== '' && is_file($root . $webp)) return $webp;
 	if ($image !== '' && is_file($root . $image)) return $image;
 
 	if ($id > 0) {

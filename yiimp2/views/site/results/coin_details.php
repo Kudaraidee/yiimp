@@ -39,10 +39,10 @@ $linkDefs = [
 ];
 
 $links = [];
-foreach ($linkDefs as [$field, $img, $label, $icon]) {
+foreach ($linkDefs as [$field, $img, $label, $linkIcon]) {
     $url = $safeUrl(isset($coin->$field) ? $coin->$field : null);
     if ($url === null) continue;
-    $links[] = ['url' => $url, 'img' => $img, 'label' => $label, 'icon' => $icon, 'external' => true];
+    $links[] = ['url' => $url, 'img' => $img, 'label' => $label, 'icon' => $linkIcon, 'external' => true];
 }
 
 $homeBase = rtrim((string) Yii::$app->homeUrl, '/');

@@ -318,6 +318,8 @@ class Coins extends ActiveRecord
 		$root      = defined('YIIMP_HTDOCS') ? YIIMP_HTDOCS : dirname(__DIR__) . '/web';
 		$canonical = self::imagePathFor($coin['symbol'] ?? '', $coin['symbol2'] ?? null);
 		if ($canonical !== '' && is_file($root . $canonical)) return $canonical;
+		$webp = $canonical !== '' ? substr($canonical, 0, -4) . '.webp' : '';
+		if ($webp !== '' && is_file($root . $webp)) return $webp;
 		if ($image !== '' && is_file($root . $image)) return $image;
 
 		$id = (int) ($coin['id'] ?? 0);

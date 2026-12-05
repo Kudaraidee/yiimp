@@ -15,6 +15,7 @@ stratum/config/
 log/
 *.log
 web/images/*
+!web/images/coin-ZANO.webp
 web/yaamp/runtime/*
 cookies/
 bin/blocknotif
