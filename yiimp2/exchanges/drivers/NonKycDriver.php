@@ -11,6 +11,19 @@ use app\models\Orders;
 
 class NonKycDriver extends ExchangeDriver
 {
+    public function usdtBalance(): array|false
+    {
+        if ($this->isDisabled()) return false;
+        $accounts = $this->authenticatedRequest('balances','','GET','array');
+        if (!is_array($accounts)) return false;
+        foreach ($accounts as $account) {
+            if (is_array($account) && strtoupper((string)($account['asset'] ?? '')) === 'USDT') {
+                return ['available'=>$account['available'] ?? null,'locked'=>$account['held'] ?? null];
+            }
+        }
+        return false;
+    }
+
     public function name(): string { return 'nonkyc'; }
     public function marketUrl(string $symbol, string $base = 'BTC'): string { return "https://nonkyc.io/market/{$symbol}_{$base}"; }
     public function supportsMarkets(): bool  { return true; }

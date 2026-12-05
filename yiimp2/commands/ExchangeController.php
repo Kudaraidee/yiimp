@@ -18,6 +18,24 @@ use yii\console\ExitCode;
  */
 class ExchangeController extends Controller
 {
+    /** Refresh dashboard USDT snapshots only. No trading, withdrawal or payout methods are called. */
+    public function actionUsdtBalances(): int
+    {
+        $service = new \app\services\ExchangeBalanceService();
+        $names = Yii::$app->db->createCommand('SELECT name FROM balances ORDER BY name')->queryColumn();
+        foreach ($names as $name) {
+            try {
+                $balance = \app\exchanges\ExchangeFactory::make($name)->usdtBalance();
+                $saved = is_array($balance) && $service->storeUsdt($name,$balance);
+                $this->stdout($name . ($saved ? ': USDT snapshot updated' : ': no USDT balance reported; last snapshot retained') . "\n");
+            } catch (\Throwable $e) {
+                Yii::warning($name . ': USDT balance refresh unavailable',__METHOD__);
+                $this->stderr($name . ": refresh unavailable; last snapshot retained\n");
+            }
+        }
+        return ExitCode::OK;
+    }
+
     public function actionGet(string $exchange, string $key): int
     {
         $value = Yii::$app->settings->exchangeGet($exchange, $key);

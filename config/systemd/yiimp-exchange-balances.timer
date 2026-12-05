@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh Yiimp exchange USDT snapshots every five minutes
+PartOf=yiimp.target
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=300
+AccuracySec=10
+Unit=yiimp-exchange-balances.service
+
+[Install]
+WantedBy=yiimp.target

@@ -25,6 +25,19 @@ class SafeTradeDriver extends ExchangeDriver
     public function supportsBalance(): bool  { return true; }
     public function supportsTrading(): bool  { return true; }
 
+    public function usdtBalance(): array|false
+    {
+        if ($this->isDisabled()) return false;
+        $accounts = $this->authenticatedRequest('trade/account/balances/spot','','GET','array');
+        if (!is_array($accounts)) return false;
+        foreach ($accounts as $account) {
+            if (is_array($account) && strtoupper((string)($account['currency'] ?? '')) === 'USDT') {
+                return ['available'=>$account['balance'] ?? null,'locked'=>$account['locked'] ?? null];
+            }
+        }
+        return false;
+    }
+
     // ── Public API ────────────────────────────────────────────────────────────
 
     protected function publicApiQuery(string $method, string $params = '', string $returnType = 'object'): mixed

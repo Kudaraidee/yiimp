@@ -17,6 +17,20 @@ class NestexDriver extends ExchangeDriver
     public function supportsDiscover(): bool { return true; }
     public function supportsTrading(): bool  { return true; }
 
+    public function usdtBalance(): array|false
+    {
+        if ($this->isDisabled()) return false;
+        // NestEx exposes balances as a read-only POST and includes locked funds in each balance.
+        $response = $this->authenticatedRequest('balances',[],'POST','array');
+        if (!is_array($response) || !is_array($response['balances'] ?? null)) return false;
+        foreach ($response['balances'] as $currency=>$total) {
+            if (strtoupper((string)$currency) === 'USDT') {
+                return ['available'=>$total,'locked'=>$response['locked'][$currency] ?? 0,'includes_locked'=>true];
+            }
+        }
+        return false;
+    }
+
     // ── Public API ────────────────────────────────────────────────────────────
 
     protected function publicApiQuery(string $method = 'cg/tickers', string $params = '', string $returnType = 'array'): mixed

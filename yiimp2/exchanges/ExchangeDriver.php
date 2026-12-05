@@ -31,6 +31,9 @@ abstract class ExchangeDriver
     public function trade(): void         { }
     public function btcEur(): float       { return 0.0; }
 
+    /** Read account USDT only. This method must never trade, withdraw or sync deposit addresses. */
+    public function usdtBalance(): array|false { return false; }
+
     /** Cancel a single open order by its exchange-side UUID. Override in trading drivers. */
     public function cancelOrder(string $orderId): bool { return false; }
 

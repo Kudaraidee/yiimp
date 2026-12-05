@@ -447,7 +447,7 @@ $total_balance = $total_onsell = $total_altcoins = $total_total = $total_usd = 0
 
 if ($isLegacy) {
     echo '<div class="main-left-box ad-card"><div class="main-left-title">';
-    echo '<span class="mn-head-main"><span>Exchange Balances</span><span class="mn-sub">BTC equivalent across markets</span></span>';
+    echo '<span class="mn-head-main"><span>Exchange Balances</span><span class="mn-sub">BTC equivalents · USDT balance below</span></span>';
     echo '<span class="mc-badge">' . count($markets) . ' MARKETS</span></div>';
     echo '<div class="main-left-inner ad-card-inner">';
     echo '<table class="dataGrid"><thead><tr><th></th>';
@@ -610,9 +610,15 @@ foreach ($markets as $market) {
     $total_usd += $usd;
 }
 $usdFmt = round($total_usd, 2) . ' $';
-if ($isLegacy) echo '<td align="right">' . $usdFmt . '</td></tr></tfoot></table></div></div>';
-elseif (!$isTailwind) echo '<td class="text-end small">' . $usdFmt . '</td></tr></tbody></table></div></div></div>';
-else echo '<td class="px-3 py-1.5 text-right text-gray-500 dark:text-gray-400">' . $usdFmt . '</td></tr></tbody></table></div></div>';
+if ($isLegacy) echo '<td align="right">' . $usdFmt . '</td></tr>';
+elseif (!$isTailwind) echo '<td class="text-end small">' . $usdFmt . '</td></tr>';
+else echo '<td class="px-3 py-1.5 text-right text-gray-500 dark:text-gray-400">' . $usdFmt . '</td></tr>';
+
+// Native USDT is a separate currency row, not another BTC-equivalent amount.
+echo $this->render('_exchange_usdt_row', ['markets'=>$markets,'isLegacy'=>$isLegacy,'isTailwind'=>$isTailwind]);
+if ($isLegacy) echo '</tfoot></table></div></div>';
+elseif (!$isTailwind) echo '</tbody></table></div></div></div>';
+else echo '</tbody></table></div></div>';
 
 // ══════════════════════════════════════════════════════════════════════════════
 // SECTION 3 — Stale markets

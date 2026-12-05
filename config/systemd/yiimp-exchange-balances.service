@@ -1,0 +1,13 @@
+[Unit]
+Description=Read exchange USDT balances for the Yiimp dashboard
+PartOf=yiimp.target
+After=yiimp-mariadb.service yiimp-memcached.service
+
+[Service]
+Type=oneshot
+Environment=PHPRC=/home/codex/yiimp-runtime/config/php.ini
+Environment=PHP_INI_SCAN_DIR=/etc/php/8.3/fpm/conf.d:/home/codex/yiimp-runtime/config/php-conf.d
+WorkingDirectory=/home/codex/yiimp-runtime/yiimp2
+ExecStart=/usr/bin/php /home/codex/yiimp-runtime/yiimp2/yii exchange/usdt-balances
+TimeoutStartSec=150
+NoNewPrivileges=yes
