@@ -143,6 +143,7 @@ $coin_algo = $coin->algo
 #coinwallet_form_results .ctrlHolder .textInput,
 #coinwallet_form_results .ctrlHolder input[type="text"],
 #coinwallet_form_results .ctrlHolder select {
+    display:block; float:none !important; margin:0 !important; max-width:100%;
     box-sizing:border-box; width:100% !important; height:auto !important;
     padding:5px 9px !important; border:1px solid #dfe5ec !important; border-radius:7px !important;
     background:#fafbfc !important; color:#26385a !important;
