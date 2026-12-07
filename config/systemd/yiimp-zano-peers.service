@@ -1,0 +1,11 @@
+[Unit]
+Description=Publish local Zano peer addresses for the Yiimp admin
+PartOf=yiimp.target
+After=yiimp-zano-node.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/codex/yiimp-runtime/bin/zano-peer-snapshot.py --rpc-port 21211 --p2p-port 21121 --output /home/codex/yiimp-runtime/run/zano-peers.json
+TimeoutStartSec=10
+NoNewPrivileges=yes
+UMask=0022

@@ -125,6 +125,50 @@ class ZanoRPC
         ]);
     }
 
+    private function peers()
+    {
+        // This daemon has no peer-address JSON RPC. A local, read-only helper
+        // publishes only established sockets owned by its current process.
+        $file = $this->setting('ZANO_PEERS_FILE');
+        if ($file === '' || !is_readable($file)) {
+            $this->error = 'Zano peer address snapshot is not available';
+            return false;
+        }
+        try {
+            $raw = file_get_contents($file, false, null, 0, 131073);
+            if ($raw === false || strlen($raw) > 131072) throw new \RuntimeException('Invalid Zano peer snapshot');
+            $snapshot = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
+            if (!is_array($snapshot)) throw new \RuntimeException('Invalid Zano peer snapshot');
+            $host = (string) ($this->coin->rpchost ?? '127.0.0.1');
+            if (preg_match('#^https?://#', $host)) $host = (string) parse_url($host, PHP_URL_HOST);
+            $host = trim($host, '[]');
+            $snapshotHost = trim((string) ($snapshot['rpc_host'] ?? ''), '[]');
+            if ($host === 'localhost') $host = '127.0.0.1';
+            if ($snapshotHost === 'localhost') $snapshotHost = '127.0.0.1';
+            $loopback = ['localhost', '127.0.0.1', '::1'];
+            if (!in_array($host, $loopback, true) || $host !== $snapshotHost ||
+                (int) ($snapshot['rpc_port'] ?? 0) !== (int) ($this->coin->rpcport ?? 0) ||
+                !is_numeric($snapshot['generated_at'] ?? null) ||
+                time() - (float) $snapshot['generated_at'] > 45 || (float) $snapshot['generated_at'] > time() + 5 ||
+                !is_array($snapshot['peers'] ?? null) || count($snapshot['peers']) > 1024) {
+                throw new \RuntimeException('Zano peer snapshot is stale or belongs to another node');
+            }
+            $peers = [];
+            foreach ($snapshot['peers'] as $peer) {
+                if (!is_array($peer) || !is_string($peer['addr'] ?? null) || !is_bool($peer['inbound'] ?? null)) continue;
+                $address = parse_url('tcp://' . $peer['addr']);
+                if ($address === false || !filter_var(trim($address['host'] ?? '', '[]'), FILTER_VALIDATE_IP) ||
+                    count(array_diff(array_keys($address), ['scheme', 'host', 'port'])) > 0 ||
+                    ($address['port'] ?? 0) < 1 || ($address['port'] ?? 0) > 65535) continue;
+                $peers[] = ['addr' => $peer['addr'], 'inbound' => $peer['inbound'], 'source' => 'local-socket-snapshot'];
+            }
+            return $peers;
+        } catch (\Throwable $e) {
+            $this->error = $e->getMessage();
+            return false;
+        }
+    }
+
     private function walletInfo()
     {
         $wallet = $this->request('get_wallet_info', [], true);
@@ -248,7 +292,7 @@ class ZanoRPC
             case 'getblockcount': $i = $this->nodeInfo(); return $i === false ? false : $i['blocks'];
             case 'getconnectioncount': $i = $this->nodeInfo(); return $i === false ? false : $i['connections'];
             case 'getnetworkhashps': $i = $this->nodeInfo(); return $i === false ? false : $i['networkhashps'];
-            case 'getpeerinfo': return []; // Zano exposes peer count, not a public peer-address RPC.
+            case 'getpeerinfo': return $this->peers();
             case 'getblockhash':
                 $r = $this->request('getblockheaderbyheight', ['height' => (int) ($params[0] ?? 0)]);
                 return is_array($r) ? ($r['block_header']['hash'] ?? false) : false;

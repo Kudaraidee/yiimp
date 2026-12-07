@@ -15,6 +15,8 @@ $conv       = Yii::$app->ConversionUtils;
 // Geth mining nodes disable the admin namespace: addnode/removenode do not
 // apply, and getpeerinfo returns a peer-count summary row instead of addresses.
 $isGeth     = $coin->rpcencoding === 'GETH';
+$isZano     = $coin->algo === 'progpowz' || strtoupper((string) $coin->rpcencoding) === 'ZANO';
+$canManagePeers = !$isGeth && !$isZano;
 // Geth has no per-peer P2P byte counters; admin peers shows the bytes of the
 // local RPC probe instead. Ping is that probe's round-trip time.
 $rxTxTitle  = $isGeth
@@ -35,7 +37,7 @@ $pingSum = 0.0; $pingCount = 0;
 foreach ($list as $peer) {
     $node    = $peer['addr'] ?? '';
     $prefix  = $coin->rpcencoding === 'DCR' ? 'addpeer=' : 'addnode=';
-    if (!$isGeth) {
+    if ($canManagePeers) {
         $addnodeLines[] = $prefix . $node;
     }
 
@@ -58,13 +60,19 @@ foreach ($list as $peer) {
     $lastSend    = $peer['lastsend']       ?? time();
     $bytesRecv   = round(($peer['bytesrecv'] ?? 0) / 1024, 1);
     $bytesSent   = round(($peer['bytessent'] ?? 0) / 1024, 1);
+    $heightText  = $isZano && !isset($peer['currentheight']) && !isset($peer['synced_blocks']) ? '—' : (string) (int) $height;
+    $sinceText   = $isZano && !isset($peer['conntime']) ? '—' : $conv->datetoa2($connTime);
+    $lastText    = $isZano && !isset($peer['lastrecv']) && !isset($peer['lastsend'])
+        ? '—' : $conv->datetoa2(max($lastRecv, $lastSend));
+    $serviceText = $isZano ? (!empty($peer['inbound']) ? 'Inbound' : 'Outbound') : ($peer['services'] ?? '');
     $removeUrl   = Yii::$app->urlManager->createUrl([
         'admin/coinpeerremove', 'id' => $coin->id, 'node' => $node,
     ]);
 
     $peers[] = compact(
         'node', 'peerVer', 'height', 'outOfSync', 'connTime', 'startHeight',
-        'lastRecv', 'lastSend', 'bytesRecv', 'bytesSent', 'removeUrl', 'peer'
+        'lastRecv', 'lastSend', 'bytesRecv', 'bytesSent', 'removeUrl', 'peer',
+        'heightText', 'sinceText', 'lastText', 'serviceText'
     );
 }
 
@@ -81,6 +89,17 @@ $walletLinks   = str_replace(
 );
 
 ?>
+
+<?php if ($isZano): ?>
+<div role="status" style="padding:10px 14px; margin-bottom:14px; border:1px solid #d8e2ef; border-radius:6px;">
+    <?php if ($peers): ?>
+    Zano addresses are from established local node sockets, refreshed every 10 seconds.
+    Height, version, ping, traffic and connection times are not reported by this daemon.
+    <?php else: ?>
+    Zano peer addresses are temporarily unavailable. The local peer snapshot may be missing or stale.
+    <?php endif ?>
+</div>
+<?php endif ?>
 
 <?php if ($isLegacy): ?>
 <!-- ══════════════════════════════════════════════════════════════════════════
@@ -254,7 +273,7 @@ $walletLinks   = str_replace(
             <span class="mc-badge"><?= Html::encode(strtoupper($coin->symbol)) ?></span>
         </div>
         <div class="ad-toolbar-links"><?= $walletLinks ?></div>
-        <?php if (!$isGeth): ?>
+        <?php if ($canManagePeers): ?>
         <form action="<?= Html::encode($addNodeAction) ?>" method="post" class="cp-add-form">
             <?= Html::hiddenInput(Yii::$app->request->csrfParam, Yii::$app->request->csrfToken) ?>
             <input type="text" name="node" placeholder="addr[:port]" autocomplete="off" aria-label="Node address">
@@ -292,7 +311,7 @@ $walletLinks   = str_replace(
         <div class="main-left-title">
             <span class="mn-head-main">
                 <span><?= Html::encode($coin->name) ?> Peers</span>
-                <span class="mn-sub">live from node RPC</span>
+                <span class="mn-sub"><?= $isZano ? 'local node socket snapshot' : 'live from node RPC' ?></span>
             </span>
             <span class="mc-badge">LIVE · <?= $peerCount ?> PEERS</span>
         </div>
@@ -334,7 +353,7 @@ $walletLinks   = str_replace(
                 <th>Version</th>
                 <th>Height</th>
                 <th title="<?= Html::encode($pingTitle) ?>">Ping</th>
-                <th>Services</th>
+                <th><?= $isZano ? 'Direction' : 'Services' ?></th>
                 <th>Since</th>
                 <th>Last</th>
                 <th title="<?= Html::encode($rxTxTitle) ?>">Rx / Tx (kB)</th>
@@ -344,17 +363,17 @@ $walletLinks   = str_replace(
             <?php foreach ($peers as $p): ?>
             <tr>
                 <td class="mono"><?= Html::encode($p['node']) ?></td>
-                <td class="mono"><?= Html::encode($p['peerVer']) ?></td>
-                <td class="num <?= $p['outOfSync'] ? 'cp-red' : '' ?>"><?= (int) $p['height'] ?></td>
-                <td class="num"><?= Html::encode($p['peer']['pingtime'] ?? '') ?></td>
-                <td class="mono muted"><?= Html::encode($p['peer']['services'] ?? '') ?></td>
-                <td class="muted"><?= $conv->datetoa2($p['connTime']) ?> (<?= (int) $p['startHeight'] ?>)</td>
-                <td class="muted"><?= $conv->datetoa2(max($p['lastRecv'], $p['lastSend'])) ?></td>
+                <td class="mono"><?= Html::encode($p['peerVer'] !== '' ? $p['peerVer'] : ($isZano ? '—' : '')) ?></td>
+                <td class="num <?= $p['outOfSync'] ? 'cp-red' : '' ?>"><?= Html::encode($p['heightText']) ?></td>
+                <td class="num"><?= Html::encode($p['peer']['pingtime'] ?? ($isZano ? '—' : '')) ?></td>
+                <td class="mono muted"><?= Html::encode($p['serviceText']) ?></td>
+                <td class="muted"><?= Html::encode($p['sinceText']) ?><?php if ($p['startHeight'] !== ''): ?> (<?= (int) $p['startHeight'] ?>)<?php endif ?></td>
+                <td class="muted"><?= Html::encode($p['lastText']) ?></td>
                 <td class="num">
-                    <?= ($p['bytesRecv'] + $p['bytesSent']) ? Html::encode("{$p['bytesRecv']} / {$p['bytesSent']}") : '' ?>
+                    <?= ($p['bytesRecv'] + $p['bytesSent']) ? Html::encode("{$p['bytesRecv']} / {$p['bytesSent']}") : ($isZano ? '—' : '') ?>
                 </td>
                 <td>
-                    <?php if (!$isGeth) echo Html::a('remove', $p['removeUrl'], [
+                    <?php if ($canManagePeers) echo Html::a('remove', $p['removeUrl'], [
                         'class' => 'cp-remove', 'title' => 'Disconnect from node',
                     ]); ?>
                 </td>
@@ -428,7 +447,7 @@ $this->registerJs("
      ══════════════════════════════════════════════════════════════════════════ -->
 <div class="d-flex align-items-start justify-content-between gap-3 mb-3 flex-wrap">
     <div><?= Yii::$app->ViewUtils->getAdminWalletLinks($coin, $info, 'peers') ?></div>
-    <?php if (!$isGeth): ?>
+    <?php if ($canManagePeers): ?>
     <form action="<?= Html::encode($addNodeAction) ?>" method="post"
           class="d-flex gap-2 align-items-center shrink-0">
         <?= Html::hiddenInput(Yii::$app->request->csrfParam, Yii::$app->request->csrfToken) ?>
@@ -456,7 +475,7 @@ $this->registerJs("
         <th class="small">Version</th>
         <th class="small text-end">Height</th>
         <th class="small text-end" title="<?= Html::encode($pingTitle) ?>">Ping</th>
-        <th class="small">Services</th>
+        <th class="small"><?= $isZano ? 'Direction' : 'Services' ?></th>
         <th class="small">Since</th>
         <th class="small">Last</th>
         <th class="small text-end" title="<?= Html::encode($rxTxTitle) ?>">Rx / Tx (kB)</th>
@@ -466,24 +485,24 @@ $this->registerJs("
     <?php foreach ($peers as $p): ?>
     <tr>
         <td class="small font-monospace"><?= Html::encode($p['node']) ?></td>
-        <td class="small"><?= Html::encode($p['peerVer']) ?></td>
+        <td class="small"><?= Html::encode($p['peerVer'] !== '' ? $p['peerVer'] : ($isZano ? '—' : '')) ?></td>
         <td class="small text-end tabular-nums <?= $p['outOfSync'] ? 'text-danger fw-bold' : '' ?>">
-            <?= (int) $p['height'] ?>
+            <?= Html::encode($p['heightText']) ?>
         </td>
-        <td class="small text-end font-monospace"><?= Html::encode($p['peer']['pingtime'] ?? '') ?></td>
-        <td class="small font-monospace text-muted"><?= Html::encode($p['peer']['services'] ?? '') ?></td>
+        <td class="small text-end font-monospace"><?= Html::encode($p['peer']['pingtime'] ?? ($isZano ? '—' : '')) ?></td>
+        <td class="small font-monospace text-muted"><?= Html::encode($p['serviceText']) ?></td>
         <td class="small text-muted text-nowrap">
-            <?= $conv->datetoa2($p['connTime']) ?>
+            <?= Html::encode($p['sinceText']) ?>
             <?php if ($p['startHeight'] !== ''): ?>
             <span class="text-muted">(<?= (int) $p['startHeight'] ?>)</span>
             <?php endif ?>
         </td>
-        <td class="small text-muted text-nowrap"><?= $conv->datetoa2(max($p['lastRecv'], $p['lastSend'])) ?></td>
+        <td class="small text-muted text-nowrap"><?= Html::encode($p['lastText']) ?></td>
         <td class="small text-end font-monospace">
-            <?= ($p['bytesRecv'] + $p['bytesSent']) ? Html::encode("{$p['bytesRecv']} / {$p['bytesSent']}") : '' ?>
+            <?= ($p['bytesRecv'] + $p['bytesSent']) ? Html::encode("{$p['bytesRecv']} / {$p['bytesSent']}") : ($isZano ? '—' : '') ?>
         </td>
         <td class="text-center">
-            <?php if (!$isGeth) echo Html::a('remove', $p['removeUrl'], [
+            <?php if ($canManagePeers) echo Html::a('remove', $p['removeUrl'], [
                 'class' => 'text-danger small',
                 'title' => 'Disconnect from node',
             ]); ?>
@@ -530,7 +549,7 @@ Yii::$app->ViewUtils->JavascriptReady("
      ══════════════════════════════════════════════════════════════════════════ -->
 <div class="flex items-start justify-between gap-3 mb-4 flex-wrap">
     <div><?= Yii::$app->ViewUtils->getAdminWalletLinks($coin, $info, 'peers') ?></div>
-    <?php if (!$isGeth): ?>
+    <?php if ($canManagePeers): ?>
     <form action="<?= Html::encode($addNodeAction) ?>" method="post"
           class="flex gap-2 items-center shrink-0">
         <?= Html::hiddenInput(Yii::$app->request->csrfParam, Yii::$app->request->csrfToken) ?>
@@ -573,7 +592,7 @@ Yii::$app->ViewUtils->JavascriptReady("
         <th class="px-3 py-2.5 text-left">Version</th>
         <th class="px-3 py-2.5 text-right">Height</th>
         <th class="px-3 py-2.5 text-right" title="<?= Html::encode($pingTitle) ?>">Ping</th>
-        <th class="px-3 py-2.5 text-left">Services</th>
+        <th class="px-3 py-2.5 text-left"><?= $isZano ? 'Direction' : 'Services' ?></th>
         <th class="px-3 py-2.5 text-left">Since</th>
         <th class="px-3 py-2.5 text-left">Last</th>
         <th class="px-3 py-2.5 text-right" title="<?= Html::encode($rxTxTitle) ?>">Rx / Tx (kB)</th>
@@ -587,11 +606,11 @@ Yii::$app->ViewUtils->JavascriptReady("
             <?= Html::encode($p['node']) ?>
         </td>
         <td class="px-3 py-2 text-gray-500 dark:text-gray-400">
-            <?= Html::encode($p['peerVer']) ?>
+            <?= Html::encode($p['peerVer'] !== '' ? $p['peerVer'] : ($isZano ? '—' : '')) ?>
         </td>
         <td class="px-3 py-2 text-right tabular-nums font-mono
                    <?= $p['outOfSync'] ? 'text-red-500 dark:text-red-400 font-bold' : 'text-gray-600 dark:text-gray-300' ?>">
-            <?= (int) $p['height'] ?>
+            <?= Html::encode($p['heightText']) ?>
             <?php if ($p['outOfSync']): ?>
             <span class="ml-1 inline-flex items-center">
                 <i data-lucide="alert-triangle" class="w-3 h-3"></i>
@@ -599,25 +618,25 @@ Yii::$app->ViewUtils->JavascriptReady("
             <?php endif ?>
         </td>
         <td class="px-3 py-2 text-right font-mono tabular-nums text-gray-500 dark:text-gray-400">
-            <?= Html::encode($p['peer']['pingtime'] ?? '') ?>
+            <?= Html::encode($p['peer']['pingtime'] ?? ($isZano ? '—' : '')) ?>
         </td>
         <td class="px-3 py-2 font-mono text-gray-400 dark:text-gray-500">
-            <?= Html::encode($p['peer']['services'] ?? '') ?>
+            <?= Html::encode($p['serviceText']) ?>
         </td>
         <td class="px-3 py-2 text-gray-400 dark:text-gray-500 whitespace-nowrap">
-            <?= $conv->datetoa2($p['connTime']) ?>
+            <?= Html::encode($p['sinceText']) ?>
             <?php if ($p['startHeight'] !== ''): ?>
             <span class="text-gray-300 dark:text-gray-600">(<?= (int) $p['startHeight'] ?>)</span>
             <?php endif ?>
         </td>
         <td class="px-3 py-2 text-gray-400 dark:text-gray-500 whitespace-nowrap">
-            <?= $conv->datetoa2(max($p['lastRecv'], $p['lastSend'])) ?>
+            <?= Html::encode($p['lastText']) ?>
         </td>
         <td class="px-3 py-2 text-right font-mono tabular-nums text-gray-500 dark:text-gray-400">
-            <?= ($p['bytesRecv'] + $p['bytesSent']) ? Html::encode("{$p['bytesRecv']} / {$p['bytesSent']}") : '' ?>
+            <?= ($p['bytesRecv'] + $p['bytesSent']) ? Html::encode("{$p['bytesRecv']} / {$p['bytesSent']}") : ($isZano ? '—' : '') ?>
         </td>
         <td class="px-3 py-2 text-center">
-            <?php if (!$isGeth) echo Html::a('remove', $p['removeUrl'], [
+            <?php if ($canManagePeers) echo Html::a('remove', $p['removeUrl'], [
                 'class' => 'text-red-400 hover:text-red-600 dark:text-red-500 dark:hover:text-red-400 transition-colors',
                 'title' => 'Disconnect from node',
             ]); ?>

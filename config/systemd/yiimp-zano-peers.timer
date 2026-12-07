@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh Yiimp Zano peer addresses every ten seconds
+PartOf=yiimp.target
+
+[Timer]
+OnBootSec=10
+OnUnitActiveSec=10
+AccuracySec=1
+Unit=yiimp-zano-peers.service
+
+[Install]
+WantedBy=yiimp.target

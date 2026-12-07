@@ -79,4 +79,43 @@ $body='{"method":"getbalance"}'; $token=ZanoRPC::walletToken($body,'test-secret'
 check($claims['body_hash']===hash('sha256',$body),'JWT binds exact request body');
 check(hash_equals(base64_decode($s),hash_hmac('sha256',"$h.$p",'test-secret',true)),'JWT signature');
 check($token!==ZanoRPC::walletToken($body,'test-secret'),'JWT one-use salt');
+$peerFile = tempnam(sys_get_temp_dir(), 'zano-peers-test-');
+$oldPeerFile = getenv('YIIMP_ZANO_PEERS_FILE');
+try {
+    putenv('YIIMP_ZANO_PEERS_FILE=' . $peerFile);
+    $peerCoin = (object) ['rpchost'=>'127.0.0.1','rpcport'=>21211];
+    $peerRpc = new ZanoRPC($peerCoin, function() { throw new RuntimeException('Peer lookup must not call a wallet or daemon RPC'); });
+    $snapshot = ['generated_at'=>time(), 'rpc_host'=>'127.0.0.1', 'rpc_port'=>21211, 'peers'=>[
+        ['addr'=>'1.2.3.4:11211','inbound'=>false],
+        ['addr'=>'[2001:db8::1]:11211','inbound'=>true],
+        ['addr'=>'<script>:123','inbound'=>false],
+        ['addr'=>'1.2.3.4:123/path','inbound'=>false],
+        ['addr'=>'1.2.3.4:123','inbound'=>'false'],
+    ]];
+    file_put_contents($peerFile, json_encode($snapshot));
+    $peers = $peerRpc->getpeerinfo();
+    check(count($peers)===2 && $peers[0]['addr']==='1.2.3.4:11211' && !$peers[0]['inbound'] && $peers[1]['inbound'], 'Only valid socket addresses and boolean directions are exposed');
+    check(!isset($peers[0]['currentheight'], $peers[0]['conntime'], $peers[0]['pingtime']), 'Unavailable native metrics are not fabricated');
+    foreach ([['generated_at'=>time()-46], ['generated_at'=>time()+60], ['rpc_port'=>11211],
+        ['rpc_host'=>'::1'], ['peers'=>'invalid']] as $invalid) {
+        file_put_contents($peerFile, json_encode(array_merge($snapshot,$invalid)));
+        check($peerRpc->getpeerinfo()===false && $peerRpc->error!==null, 'Reject stale or mismatched peer snapshots');
+    }
+    file_put_contents($peerFile, json_encode($snapshot));
+    $peerCoin->rpchost='https://remote.example';
+    check($peerRpc->getpeerinfo()===false, 'Never use local socket data for a remote daemon');
+    $peerCoin->rpchost='http://localhost';
+    check(count($peerRpc->getpeerinfo())===2 && $peerRpc->error===null, 'Local endpoint alias accepted and prior errors clear');
+    file_put_contents($peerFile, '{broken');
+    check($peerRpc->getpeerinfo()===false, 'Reject partially written or corrupt snapshots');
+    file_put_contents($peerFile, str_repeat(' ',131073));
+    check($peerRpc->getpeerinfo()===false, 'Bound snapshot input size');
+    file_put_contents($peerFile, json_encode(array_merge($snapshot,['peers'=>[]])));
+    check($peerRpc->getpeerinfo()===[], 'Valid zero-peer snapshot remains empty');
+    putenv('YIIMP_ZANO_PEERS_FILE=');
+    check($peerRpc->getpeerinfo()===false, 'Unconfigured peer helper is unavailable, not invented data');
+} finally {
+    unlink($peerFile);
+    putenv($oldPeerFile === false ? 'YIIMP_ZANO_PEERS_FILE' : 'YIIMP_ZANO_PEERS_FILE=' . $oldPeerFile);
+}
 echo "OK: $count Zano RPC checks\n";
