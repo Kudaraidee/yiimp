@@ -80,6 +80,18 @@
 .ex-io-list small { color:var(--ex-muted); }
 .ex-io-list strong { font-size:12px; }
 .ex-footnote { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; color:var(--ex-muted); font-size:10px; margin:0 0 16px; }
+.ex-address-range { margin:18px 20px; padding:14px 16px; border:1px solid var(--ex-line); border-radius:8px; background:var(--ex-surface); font-size:12px; line-height:1.7; }
+.ex-address-range p { margin:6px 0 0; color:var(--ex-muted); }
+.ex-address-range .ex-coverage-warning { color:#a36b0c; }
+.ex-address-totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid var(--ex-line); }
+.ex-address-totals>div { padding:18px 20px; border-right:1px solid var(--ex-line); min-width:0; }
+.ex-address-totals>div:last-child { border-right:0; }
+.ex-address-totals span,.ex-address-totals small { display:block; font-size:11px; color:var(--ex-muted); }
+.ex-address-totals strong { display:block; margin:8px 0; font-size:19px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.ex-address-block { display:block; font-size:10px; margin-top:5px; }
+.ex-address-window { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:0 20px 18px; font-size:12px; }
+.ex-address-window label { color:var(--ex-muted); margin:0; }
+.ex-address-window input[type=number] { width:150px; max-width:100%; border:1px solid var(--ex-line); border-radius:5px; background:var(--ex-bg); color:var(--ex-text); padding:6px 8px; font:inherit; }
 .dark .explorer-modern,[data-bs-theme=dark] .explorer-modern { --ex-bg:#182232; --ex-surface:#1e2b3d; --ex-text:#e3ebf7; --ex-muted:#9cacbf; --ex-line:#304057; --ex-link:#9db4ff; --ex-accent:#7290fa; }
 @media(max-width:700px) {
     .ex-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -97,4 +109,7 @@
     .ex-details>div { grid-template-columns:100px minmax(0,1fr); gap:12px; }
     .ex-io-grid { grid-template-columns:minmax(0,1fr); gap:0; }
     .ex-hash-line { align-items:flex-start; }
+    .ex-address-totals { grid-template-columns:minmax(0,1fr); }
+    .ex-address-totals>div { border-right:0; border-bottom:1px solid var(--ex-line); }
+    .ex-address-totals>div:last-child { border-bottom:0; }
 }

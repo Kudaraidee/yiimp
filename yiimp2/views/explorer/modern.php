@@ -3,10 +3,11 @@
 use yii\helpers\Html;
 use yii\helpers\Url;
 use app\services\ExplorerDataService;
+use app\services\ExplorerAddressService;
 
 $this->title = $coin->symbol . ' Explorer';
 $this->params['hidePageTitle'] = true;
-$this->registerCssFile(Yii::getAlias('@web/css/explorer.css?v=1'));
+$this->registerCssFile(Yii::getAlias('@web/css/explorer.css?v=2'));
 $e = static fn($value) => Html::encode((string) $value);
 $url = static fn(array $params = []) => $coin->getExplorerUrl($params);
 $short = static fn($hash) => strlen((string) $hash) > 26 ? substr($hash, 0, 14) . '…' . substr($hash, -10) : $hash;
@@ -23,6 +24,11 @@ $size = static fn($value) => $value === null ? '—' : ((int) $value >= 1024 ? n
 $date = static fn($value) => (int) $value > 0 ? gmdate('Y-m-d H:i:s', (int) $value) . ' UTC' : '—';
 $copy = static fn($value) => Html::button('Copy', ['type' => 'button', 'class' => 'ex-copy', 'data-ex-copy' => (string) $value, 'aria-label' => 'Copy ' . $value]);
 $summary = $data['summary'];
+$addressLink = static function (string $address) use ($url, $summary) {
+    $parts = explode(', ', $address, 21);
+    return implode(', ', array_map(static fn($part) => !in_array($summary['family'] ?? '', ['zano', 'cryptonote'], true) && ExplorerAddressService::looksLikeAddress($part)
+        ? Html::a(Html::encode($part), $url(['address' => $part]), ['class' => 'ex-mono']) : Html::encode($part), $parts));
+};
 $tip = $summary['height'] ?? null;
 $kind = $data['kind'];
 $syncing = $summary && $summary['target'] !== null && $tip !== null && $summary['target'] > $tip;
@@ -58,7 +64,7 @@ $details = static function (array $rows) use ($e) {
     <form class="ex-search" action="<?= $e($url()) ?>" method="get" role="search">
         <input type="hidden" name="id" value="<?= (int) $coin->id ?>">
         <label for="explorer-search">Search <?= $e($coin->symbol) ?></label>
-        <div><input id="explorer-search" name="q" type="search" maxlength="128" placeholder="Block height, block hash or transaction ID" required autocomplete="off"><button type="submit">Search</button></div>
+        <div><input id="explorer-search" name="q" type="search" maxlength="128" placeholder="Height, block hash, transaction ID or address" required autocomplete="off"><button type="submit">Search</button></div>
         <small>Search within this blockchain. All times are shown in UTC.</small>
     </form>
 
@@ -136,6 +142,61 @@ $details = static function (array $rows) use ($e) {
         </tbody></table></div>
     </section>
 
+    <?php elseif ($kind === 'address'): ?>
+    <?php
+    $history = $data['history'];
+    $amount = static fn($value) => $value === null ? '—' : ExplorerAddressService::displayAmount($value, $history['decimals']);
+    ?>
+    <section class="ex-panel">
+        <div class="ex-panel-head"><div><h2>Recent address activity</h2><p><?= $history['state'] === 'ready' ? 'Activity in a bounded range of downloaded blocks' : 'Public address information' ?></p></div><span class="ex-tag"><?= $e($coin->symbol) ?></span></div>
+        <div class="ex-hash-line"><span class="ex-mono"><?= $e($history['address']) ?></span><?= $copy($history['address']) ?></div>
+        <?php if ($history['state'] === 'confidential'): ?>
+        <p class="ex-notice ex-inset">This blockchain does not expose public address history. Transaction details can be searched by transaction ID.</p>
+        <?php elseif ($history['state'] !== 'ready'): ?>
+        <p class="ex-notice ex-inset">This node could not provide block data for the requested range. Older data may be unavailable on a pruned node.</p>
+        <?php else: ?>
+        <div class="ex-address-range" role="status">
+            <strong>Checked blocks <?= number_format($history['from']) ?>–<?= number_format($history['to']) ?></strong>
+            <p>This is recent activity, not the full history or current balance of this address. Earlier blocks and pending transactions are not included.</p>
+            <?php if ($summary['family'] === 'evm'): ?><p>Native transaction values only. Gas fees, mining rewards, tokens and internal contract transfers are excluded.</p>
+            <?php else: ?><p>Native coin outputs only, including change outputs. Asset transfers are excluded.</p><?php endif ?>
+            <?php if (!$history['incoming_complete']): ?><p class="ex-coverage-warning">Some transactions could not be fully inspected. Totals are unavailable.</p><?php endif ?>
+            <?php if (!$history['outgoing_complete']): ?><p class="ex-coverage-warning">Some spending inputs or execution results could not be verified. Sending activity may be incomplete; unknown values are shown as “—”.</p><?php endif ?>
+        </div>
+        <form class="ex-address-window" action="<?= $e($url(['address' => $history['address']])) ?>" method="get">
+            <?php if (!$coin->visible || is_numeric($coin->getOfficialSymbol())): ?><input type="hidden" name="id" value="<?= (int) $coin->id ?>"><?php endif ?>
+            <label for="address-end-block">End block</label><input id="address-end-block" name="end" type="number" min="0" max="<?= (int) $tip ?>" value="<?= (int) $history['to'] ?>" required>
+            <button type="submit" class="ex-copy">View <?= ExplorerAddressService::WINDOW ?>-block range</button>
+        </form>
+        <div class="ex-address-totals">
+            <div><span><?= $summary['family'] === 'evm' ? 'Value received' : 'Received outputs' ?></span><strong><?= $e($amount($history['received'])) ?></strong><small><?= $e($coin->symbol) ?> · checked range</small></div>
+            <div><span><?= $summary['family'] === 'evm' ? 'Value sent' : 'Spent inputs' ?></span><strong><?= $e($amount($history['spent'])) ?></strong><small><?= $e($coin->symbol) ?> · checked range</small></div>
+            <div><span><?= $summary['family'] === 'evm' ? 'Transfer value difference' : 'Net output change' ?></span><strong><?= $e($amount($history['net'])) ?></strong><small><?= $summary['family'] === 'evm' ? 'Gas fees excluded' : 'Not the current balance' ?></small></div>
+        </div>
+        <?php endif ?>
+    </section>
+    <?php if ($history['state'] === 'ready'): ?>
+    <?php $page = min($data['apage'], max(0, (int) ceil(count($history['rows']) / 20) - 1)); $rows = array_slice($history['rows'], $page * 20, 20); ?>
+    <section class="ex-panel">
+        <div class="ex-panel-head"><div><h2>Matching transactions</h2><p><?= number_format(count($history['rows'])) ?> identified · amounts in <?= $e($coin->symbol) ?></p></div><span class="ex-tag">Recent range</span></div>
+        <div class="ex-table-wrap"><table class="ex-table"><thead><tr><th>Transaction / block</th><th><?= $summary['family'] === 'evm' ? 'Received' : 'Received outputs' ?></th><th><?= $summary['family'] === 'evm' ? 'Sent' : 'Spent inputs' ?></th><th>Status</th><th>Time (UTC)</th></tr></thead><tbody>
+        <?php foreach ($rows as $row): ?><tr>
+            <td><a class="ex-mono" href="<?= $e($url(['txid' => $row['hash'], 'block' => $row['blockhash']])) ?>" title="<?= $e($row['hash']) ?>"><?= $e($short($row['hash'])) ?></a><small class="ex-address-block"><a href="<?= $e($url(['hash' => $row['blockhash']])) ?>">Block <?= number_format($row['height']) ?></a></small></td>
+            <td class="ex-nowrap"><?= $e($amount($row['received'])) ?></td><td class="ex-nowrap"><?= $e($amount($row['spent'])) ?></td><td class="ex-nowrap"><?= $e($row['status']) ?><small class="ex-address-block"><?= number_format(max(0, $tip - $row['height'] + 1)) ?> confirmations</small></td><td class="ex-nowrap"><?= $e($date($row['time'])) ?></td>
+        </tr><?php endforeach ?>
+        <?php if (!$rows): ?><tr><td colspan="5" class="ex-empty">No matching activity was identified in the inspected data. This does not establish that the address has no history.</td></tr><?php endif ?>
+        </tbody></table></div>
+        <?php if (count($history['rows']) > 20): ?><nav class="ex-pagination" aria-label="Address transaction pages">
+            <?php if ($page > 0): ?><a href="<?= $e($url(['address' => $history['address'], 'end' => $history['to'], 'apage' => $page - 1])) ?>">← Previous transactions</a><?php endif ?>
+            <?php if (($page + 1) * 20 < count($history['rows'])): ?><a class="ex-next" href="<?= $e($url(['address' => $history['address'], 'end' => $history['to'], 'apage' => $page + 1])) ?>">Next transactions →</a><?php endif ?>
+        </nav><?php endif ?>
+        <nav class="ex-pagination" aria-label="Address block ranges">
+            <?php if ($history['to'] < $tip): ?><a href="<?= $e($url(['address' => $history['address'], 'end' => min($tip, $history['to'] + ExplorerAddressService::WINDOW)])) ?>">← Newer blocks</a><a href="<?= $e($url(['address' => $history['address']])) ?>">Latest range</a><?php endif ?>
+            <?php if ($history['from'] > 0): ?><a class="ex-next" href="<?= $e($url(['address' => $history['address'], 'end' => $history['from'] - 1])) ?>">Older blocks →</a><?php endif ?>
+        </nav>
+    </section>
+    <?php endif ?>
+
     <?php elseif ($kind === 'block'): ?>
     <?php $block = $data['block']; $confirmations = $block['canonical'] === true ? max(0, $tip - $block['height'] + 1) : null; ?>
     <section class="ex-panel">
@@ -185,13 +246,13 @@ $details = static function (array $rows) use ($e) {
             <ul class="ex-io-list"><?php foreach ($tx['inputs'] as $input): ?><li>
                 <?php if (!empty($input['coinbase'])): ?><span class="ex-tag">Generation transaction</span>
                 <?php elseif (!empty($input['txid']) && ExplorerDataService::validHash($input['txid'])): ?><a class="ex-mono" href="<?= $e($url(['txid' => $input['txid']])) ?>"><?= $e($input['txid']) ?></a><small>Output <?= $e($input['vout']) ?></small>
-                <?php elseif ($input['address']): ?><span class="ex-mono"><?= $e($input['address']) ?></span><?= $copy($input['address']) ?>
+                <?php elseif ($input['address']): ?><span class="ex-mono"><?= $addressLink($input['address']) ?></span><?= $copy($input['address']) ?>
                 <?php else: ?><span>Input details unavailable</span><?php endif ?>
             </li><?php endforeach ?><?php if (!$tx['inputs']): ?><li>No public input details available.</li><?php endif ?></ul>
         </section>
         <section class="ex-panel"><div class="ex-panel-head"><div><h2><?= $summary['family'] === 'evm' ? 'To' : 'Outputs' ?></h2><p>Amounts in <?= $e($coin->symbol) ?></p></div></div>
             <ul class="ex-io-list"><?php foreach ($tx['outputs'] as $output): ?><li>
-                <span class="ex-mono"><?= $e($output['address'] ?: ($summary['family'] === 'evm' ? 'Contract creation' : ($output['type'] ?? 'No address'))) ?></span>
+                <span class="ex-mono"><?= $output['address'] ? $addressLink($output['address']) : $e($summary['family'] === 'evm' ? 'Contract creation' : ($output['type'] ?? 'No address')) ?></span>
                 <?php if ($output['value'] !== null): ?><strong><?= $e($output['value']) ?> <?= $e($coin->symbol) ?></strong><?php endif ?>
                 <?php if ($output['address']): ?><?= $copy($output['address']) ?><?php endif ?>
             </li><?php endforeach ?><?php if (!$tx['outputs']): ?><li>No public output details available.</li><?php endif ?></ul>

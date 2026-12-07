@@ -7,6 +7,7 @@ use yii\base\InlineAction;
 use yii\web\Controller;
 use app\components\rpc\WalletRPC;
 use app\services\ExplorerDataService;
+use app\services\ExplorerAddressService;
 
 use app\models\Coins;
 
@@ -31,6 +32,9 @@ class ExplorerController extends BaseController
 	{
 		if ($id === '') {
 			$id = $this->defaultAction;
+		}
+		if (in_array($id, ['address', 'tx', 'hash'], true)) {
+			return new InlineAction($id, $this, 'action' . ucfirst($id));
 		}
 		$actionMap = $this->actions();
 		if (isset($actionMap[$id])) {
@@ -77,6 +81,55 @@ class ExplorerController extends BaseController
 	}
 	/////////////////////////////////////////////////
 
+	private function coinForPath(string $symbol): Coins
+	{
+		$id = Yii::$app->request->getQueryParam('id');
+		$coin = null;
+		if (is_scalar($id) && ctype_digit((string) $id)) {
+			$candidate = Coins::findOne((int) $id);
+			if ($candidate && strcasecmp($candidate->getOfficialSymbol(), $symbol) === 0) $coin = $candidate;
+		}
+		if (!$coin) $coin = Coins::find()->where(['or', ['symbol' => strtoupper($symbol)], ['symbol2' => strtoupper($symbol)]])->one();
+		if (!$coin && ctype_digit($symbol)) $coin = Coins::findOne((int) $symbol);
+		$isAdmin = !Yii::$app->user->isGuest && (Yii::$app->user->identity?->is_admin ?? false);
+		$explicitId = is_scalar($id) && ctype_digit((string) $id) && $coin && (int) $id === (int) $coin->id;
+		if (!$coin || (!$coin->visible && !$isAdmin && !$explicitId)) throw new \yii\web\NotFoundHttpException('Coin not found.');
+		return $coin;
+	}
+
+	public function actionAddress(string $symbol, string $address)
+	{
+		$coin = $this->coinForPath($symbol);
+		$query = Yii::$app->request->getQueryParams();
+		foreach (['q', 'height', 'hash', 'txid', 'block'] as $key) unset($query[$key]);
+		$query['id'] = $coin->id;
+		$query['address'] = $address;
+		Yii::$app->request->setQueryParams($query);
+		return $this->actionIndex();
+	}
+
+	public function actionTx(string $symbol, string $txid)
+	{
+		$coin = $this->coinForPath($symbol);
+		$query = Yii::$app->request->getQueryParams();
+		foreach (['q', 'height', 'hash', 'address', 'end', 'apage'] as $key) unset($query[$key]);
+		$query['id'] = $coin->id;
+		$query['txid'] = $txid;
+		Yii::$app->request->setQueryParams($query);
+		return $this->actionIndex();
+	}
+
+	public function actionHash(string $symbol, string $hash)
+	{
+		$coin = $this->coinForPath($symbol);
+		$query = Yii::$app->request->getQueryParams();
+		foreach (['q', 'height', 'txid', 'address', 'end', 'apage', 'block'] as $key) unset($query[$key]);
+		$query['id'] = $coin->id;
+		$query['hash'] = $hash;
+		Yii::$app->request->setQueryParams($query);
+		return $this->actionIndex();
+	}
+
 	// Hide coin id from explorer links... created by createUrl()
 	public function createUrl($route,$params=array(),$ampersand='&')
 	{
@@ -111,7 +164,7 @@ class ExplorerController extends BaseController
 		}
 		try {
 			$query = [];
-			foreach (['q', 'height', 'hash', 'txid', 'start', 'txpage', 'block'] as $key) {
+			foreach (['q', 'height', 'hash', 'txid', 'start', 'txpage', 'block', 'address', 'end', 'apage'] as $key) {
 				$value = Yii::$app->request->getQueryParam($key, '');
 				if (!is_scalar($value) || strlen((string) $value) > 128) throw new \InvalidArgumentException('Invalid explorer search.');
 				$query[$key] = trim((string) $value);
@@ -120,7 +173,22 @@ class ExplorerController extends BaseController
 			if ($search !== '') {
 				if (preg_match('/^\d{1,12}$/D', $search)) $query['height'] = $search;
 				elseif (ExplorerDataService::validHash($search)) $query['hash'] = $search;
-				else throw new \InvalidArgumentException('Enter a block height, block hash or transaction ID.');
+				elseif (ExplorerAddressService::looksLikeAddress($search)) $query['address'] = $search;
+				else throw new \InvalidArgumentException('Enter a block height, block hash, transaction ID or address.');
+			}
+			if ($query['address'] !== '') {
+				if (!ExplorerAddressService::looksLikeAddress($query['address'])) throw new \InvalidArgumentException('Invalid address format.');
+				if ($query['end'] !== '' && !preg_match('/^\d{1,12}$/D', $query['end'])) throw new \InvalidArgumentException('Invalid address range.');
+				if ($this->action->id !== 'address') {
+					$params = ['address' => $query['address']];
+					if ($query['end'] !== '') $params['end'] = $query['end'];
+					if (ctype_digit($query['apage'])) $params['apage'] = $query['apage'];
+					return $this->redirect($coin->getExplorerUrl($params), 301);
+				}
+				$data['kind'] = 'address';
+				$data['history'] = (new ExplorerAddressService($coin))->history($query['address'], $query['end'] !== '' ? (int) $query['end'] : null);
+				$data['apage'] = ctype_digit($query['apage']) ? min(10000, (int) $query['apage']) : 0;
+				return $this->render('modern', ['coin' => $coin, 'data' => $data]);
 			}
 			if ($query['height'] !== '') {
 				if (!preg_match('/^\d{1,12}$/D', $query['height'])) throw new \InvalidArgumentException('Invalid block height.');
@@ -130,6 +198,11 @@ class ExplorerController extends BaseController
 			if ($query['txid'] !== '') {
 				if (!ExplorerDataService::validHash($query['txid'])) throw new \InvalidArgumentException('Invalid transaction ID.');
 				if ($query['block'] !== '' && !ExplorerDataService::validHash($query['block'])) throw new \InvalidArgumentException('Invalid block hash.');
+				if ($this->action->id !== 'tx') {
+					$params = ['txid' => $query['txid']];
+					if ($query['block'] !== '') $params['block'] = $query['block'];
+					return $this->redirect($coin->getExplorerUrl($params), 301);
+				}
 				$data['transaction'] = $service->transaction($query['txid'], $query['block']);
 				$data['kind'] = 'transaction';
 				if ($data['transaction'] === false) throw new \OutOfBoundsException('Transaction not found or not indexed by this node.');
@@ -139,9 +212,14 @@ class ExplorerController extends BaseController
 				$data['kind'] = 'block';
 				if ($data['block'] === false && $search !== '' && ExplorerDataService::validHash($search)) {
 					$data['transaction'] = $service->transaction($search);
-					if ($data['transaction'] !== false) $data['kind'] = 'transaction';
+					if ($data['transaction'] !== false) return $this->redirect($coin->getExplorerUrl(['txid' => $search]), 301);
 				}
 				if ($data['kind'] === 'block' && $data['block'] === false) throw new \OutOfBoundsException('Block or transaction not found on this node.');
+				if ($this->action->id !== 'hash') {
+					$params = ['hash' => $query['hash']];
+					if (ctype_digit($query['txpage'])) $params['txpage'] = $query['txpage'];
+					return $this->redirect($coin->getExplorerUrl($params), 301);
+				}
 			} else {
 				if ($query['start'] !== '' && !preg_match('/^\d{1,12}$/D', $query['start'])) throw new \InvalidArgumentException('Invalid page height.');
 				$data['start'] = $query['start'] !== '' ? min((int) $query['start'], $data['summary']['height']) : $data['summary']['height'];
@@ -152,6 +230,9 @@ class ExplorerController extends BaseController
 		} catch (\InvalidArgumentException | \OutOfBoundsException $e) {
 			Yii::$app->response->statusCode = $e instanceof \InvalidArgumentException ? 400 : 404;
 			$data['message'] = $e->getMessage();
+		} catch (\RuntimeException $e) {
+			Yii::$app->response->statusCode = 503;
+			$data['message'] = 'Address data is temporarily unavailable from this node. Please try again shortly.';
 		}
 		return $this->render('modern', ['coin' => $coin, 'data' => $data]);
 	}
@@ -171,7 +252,7 @@ class ExplorerController extends BaseController
 		$route = $symbol !== '' ? '/explorer/' . $symbol : '/explorer/index';
 		$params = [];
 		if ($symbol === '') $params['id'] = (int) $utils->getparam('id', 0);
-		foreach (['height', 'hash', 'txid', 'q'] as $key) {
+		foreach (['height', 'hash', 'txid', 'q', 'address'] as $key) {
 			$value = $utils->getparam($key, '');
 			if (is_scalar($value) && (string) $value !== '' && strlen((string) $value) <= 128) $params[$key] = (string) $value;
 		}

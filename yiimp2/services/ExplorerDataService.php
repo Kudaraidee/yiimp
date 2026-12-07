@@ -12,7 +12,7 @@ class ExplorerDataService
     private string $scope;
     public string $family;
 
-    public function __construct(private object $coin, ?object $rpc = null, ?object $cache = null)
+    public function __construct(protected object $coin, ?object $rpc = null, ?object $cache = null)
     {
         $this->rpc = $rpc;
         $this->cache = $cache ?? (class_exists('Yii', false) && \Yii::$app ? \Yii::$app->cache : null);
@@ -27,13 +27,13 @@ class ExplorerDataService
         return $this->rpc ??= new WalletRPC($this->coin);
     }
 
-    private function node(string $method, ...$params)
+    protected function node(string $method, ...$params)
     {
         try { return $this->rpc()->$method(...$params); }
         catch (\Throwable $e) { return false; }
     }
 
-    private function remember(string $key, callable $read, int $ttl = 15)
+    protected function remember(string $key, callable $read, int $ttl = 15)
     {
         $key = 'explorer-v2:' . $this->scope . ':' . $key;
         $hit = $this->cache ? $this->cache->get($key) : false;

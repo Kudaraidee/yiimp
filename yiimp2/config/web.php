@@ -139,6 +139,10 @@ $config = [
                 'coins' => 'site/coins',
                 'coins/<symbol:[A-Za-z0-9_.-]+>' => 'site/block',
 
+                'explorer/<symbol:[A-Za-z0-9_.-]{1,32}>/address/<address:[^/]+>' => 'explorer/address',
+                'explorer/<symbol:[A-Za-z0-9_.-]{1,32}>/tx/<txid:[^/]+>' => 'explorer/tx',
+                'explorer/<symbol:[A-Za-z0-9_.-]{1,32}>/hash/<hash:[^/]+>' => 'explorer/hash',
+
                 // Market actions live under /admin/market/* for access-control clarity
                 'admin/market/<action:\w+>' => 'market/<action>',
 

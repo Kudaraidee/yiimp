@@ -369,6 +369,16 @@ class Coins extends ActiveRecord
 
 		$symbol = $this->getOfficialSymbol();
 		$route = ['/explorer/'.$symbol];
+		if (isset($params['address']) && is_string($params['address']) && $params['address'] !== '') {
+			$route[0] .= '/address/' . rawurlencode($params['address']);
+			unset($params['address']);
+		} elseif (isset($params['txid']) && is_string($params['txid']) && $params['txid'] !== '') {
+			$route[0] .= '/tx/' . rawurlencode($params['txid']);
+			unset($params['txid']);
+		} elseif (isset($params['hash']) && is_string($params['hash']) && $params['hash'] !== '') {
+			$route[0] .= '/hash/' . rawurlencode($params['hash']);
+			unset($params['hash']);
+		}
 		if (!$this->visible || is_numeric($symbol)) {
 			$route['id'] = $this->id;
 		}
