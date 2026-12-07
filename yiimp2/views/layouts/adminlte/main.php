@@ -119,7 +119,7 @@ SiteBranding::register($this);
 
     <!-- ── Main content ────────────────────────────────────────────────── -->
     <main class="app-main">
-        <?php if (!empty($this->title)): ?>
+        <?php if (!empty($this->title) && empty($this->params['hidePageTitle'])): ?>
         <div class="app-content-header">
             <div class="container-fluid">
                 <div class="row">

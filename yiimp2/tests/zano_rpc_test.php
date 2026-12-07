@@ -26,6 +26,9 @@ $rpc = new ZanoRPC($coin, function($method,$params,$isWallet) use (&$state,&$wal
         'split_integrated_address'=>['standard_address'=>'valid-address','payment_id'=>''],
         'getblockheaderbyhash','getblockheaderbyheight'=>['block_header'=>$header],
         'transfer'=>['tx_hash'=>$txHash],
+        'get_blocks_details'=>['blocks'=>[]],
+        'get_main_block_details','get_alt_block_details'=>['block_details'=>['id'=>str_repeat('a',64)]],
+        'get_tx_details'=>['tx_info'=>['id'=>str_repeat('c',64),'fee'=>10000000000]],
         default=>throw new RuntimeException('Unexpected RPC: '.$method),
     };
     return ['result'=>array_merge(['status'=>'OK'],$result)];
@@ -79,6 +82,11 @@ $body='{"method":"getbalance"}'; $token=ZanoRPC::walletToken($body,'test-secret'
 check($claims['body_hash']===hash('sha256',$body),'JWT binds exact request body');
 check(hash_equals(base64_decode($s),hash_hmac('sha256',"$h.$p",'test-secret',true)),'JWT signature');
 check($token!==ZanoRPC::walletToken($body,'test-secret'),'JWT one-use salt');
+$rpc->getzanoblocks(-1,100);$last=end($calls);
+check($last[0]==='get_blocks_details' && $last[1]===['height_start'=>0,'count'=>12,'ignore_transactions'=>true] && !$last[2], 'Native explorer batch is bounded and node-only');
+check($rpc->getzanotransaction(str_repeat('c',64))['fee']===10000000000, 'Native explorer preserves public atomic fee');
+$rpc->getzanoaltblockdetails($hash);$last=end($calls);
+check($last[0]==='get_alt_block_details' && !$last[2], 'Alternate block details use node RPC');
 $peerFile = tempnam(sys_get_temp_dir(), 'zano-peers-test-');
 $oldPeerFile = getenv('YIIMP_ZANO_PEERS_FILE');
 try {

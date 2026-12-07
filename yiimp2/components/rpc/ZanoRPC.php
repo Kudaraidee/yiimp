@@ -308,6 +308,14 @@ class ZanoRPC
                     'time' => $tx['timestamp'] ?? 0, 'vin' => [], 'vout' => []]);
             case 'getzanoblockdetails':
                 return $this->request('get_main_block_details', ['id' => (string) ($params[0] ?? '')]);
+            case 'getzanoaltblockdetails':
+                return $this->request('get_alt_block_details', ['id' => (string) ($params[0] ?? '')]);
+            case 'getzanoblocks':
+                return $this->request('get_blocks_details', ['height_start' => max(0, (int) ($params[0] ?? 0)),
+                    'count' => min(12, max(1, (int) ($params[1] ?? 12))), 'ignore_transactions' => true]);
+            case 'getzanotransaction':
+                $r = $this->request('get_tx_details', ['tx_hash' => (string) ($params[0] ?? '')]);
+                return is_array($r) ? ($r['tx_info'] ?? false) : false;
             case 'getblocktemplate':
                 return $this->request('getblocktemplate', ['wallet_address' => (string) $this->coin->master_wallet, 'pos_block' => false]);
             case 'validateaddress':

@@ -6,6 +6,7 @@ use Yii;
 use yii\base\InlineAction;
 use yii\web\Controller;
 use app\components\rpc\WalletRPC;
+use app\services\ExplorerDataService;
 
 use app\models\Coins;
 
@@ -94,55 +95,65 @@ class ExplorerController extends BaseController
 
 	public function actionIndex()
 	{
-		if(isset($_COOKIE['mainbtc'])) return;
-		//if(!LimitRequest('explorer')) return;
-
-		$id = (int) Yii::$app->getRequest()->getQueryParam('id');
-		$coin = Coins::findOne(['id'=>$id]);
-		if($coin && $coin->no_explorer) {
-			$link = $coin->link_explorer;
-			die("Block explorer disabled, please use <a href=\"$link\">$link</a>");
+		$coin = Coins::findOne((int) Yii::$app->request->getQueryParam('id'));
+		if (!$coin) return $this->render('index');
+		$data = ['kind' => 'overview', 'summary' => null, 'blocks' => [], 'message' => null];
+		if ($coin->no_explorer) {
+			$data['message'] = 'The local explorer is disabled for this coin.';
+			return $this->render('modern', ['coin' => $coin, 'data' => $data]);
 		}
-		$height = (int) Yii::$app->getRequest()->getQueryParam('height');
-		if($coin && intval($height)>0)
-		{
-			$remote = new WalletRPC($coin);
-			$hash = $remote->getblockhash(intval($height));
-		} else {
-			$hash = $this->explorerHexParam('hash');
+		$service = new ExplorerDataService($coin);
+		$data['summary'] = $service->summary();
+		if (!$data['summary']['online']) {
+			Yii::$app->response->statusCode = 503;
+			$data['message'] = 'The node is temporarily unavailable. Please try again shortly.';
+			return $this->render('modern', ['coin' => $coin, 'data' => $data]);
 		}
-
-		$txid = $this->explorerHexParam('txid');
-		$q = $this->explorerHexParam('q');
-		$qhex = preg_replace('/^0x/', '', $q);
-		if ($coin && strlen($qhex) >= 32 && ctype_xdigit($qhex)) {
-			$remote = new WalletRPC($coin);
-			$block = $remote->getblock($q);
-			if ($block) {
-				$hash = $q;
-				$height = (int) Yii::$app->ConversionUtils->arraySafeVal($block, 'height');
-			} else {
-				$txid = $q;
+		try {
+			$query = [];
+			foreach (['q', 'height', 'hash', 'txid', 'start', 'txpage', 'block'] as $key) {
+				$value = Yii::$app->request->getQueryParam($key, '');
+				if (!is_scalar($value) || strlen((string) $value) > 128) throw new \InvalidArgumentException('Invalid explorer search.');
+				$query[$key] = trim((string) $value);
 			}
+			$search = $query['q'];
+			if ($search !== '') {
+				if (preg_match('/^\d{1,12}$/D', $search)) $query['height'] = $search;
+				elseif (ExplorerDataService::validHash($search)) $query['hash'] = $search;
+				else throw new \InvalidArgumentException('Enter a block height, block hash or transaction ID.');
+			}
+			if ($query['height'] !== '') {
+				if (!preg_match('/^\d{1,12}$/D', $query['height'])) throw new \InvalidArgumentException('Invalid block height.');
+				$query['hash'] = $service->hashAt((int) $query['height']) ?: '';
+				if ($query['hash'] === '') throw new \OutOfBoundsException('Block not found on this node.');
+			}
+			if ($query['txid'] !== '') {
+				if (!ExplorerDataService::validHash($query['txid'])) throw new \InvalidArgumentException('Invalid transaction ID.');
+				if ($query['block'] !== '' && !ExplorerDataService::validHash($query['block'])) throw new \InvalidArgumentException('Invalid block hash.');
+				$data['transaction'] = $service->transaction($query['txid'], $query['block']);
+				$data['kind'] = 'transaction';
+				if ($data['transaction'] === false) throw new \OutOfBoundsException('Transaction not found or not indexed by this node.');
+			} elseif ($query['hash'] !== '') {
+				if (!ExplorerDataService::validHash($query['hash'])) throw new \InvalidArgumentException('Invalid block hash.');
+				$data['block'] = $service->block($query['hash']);
+				$data['kind'] = 'block';
+				if ($data['block'] === false && $search !== '' && ExplorerDataService::validHash($search)) {
+					$data['transaction'] = $service->transaction($search);
+					if ($data['transaction'] !== false) $data['kind'] = 'transaction';
+				}
+				if ($data['kind'] === 'block' && $data['block'] === false) throw new \OutOfBoundsException('Block or transaction not found on this node.');
+			} else {
+				if ($query['start'] !== '' && !preg_match('/^\d{1,12}$/D', $query['start'])) throw new \InvalidArgumentException('Invalid page height.');
+				$data['start'] = $query['start'] !== '' ? min((int) $query['start'], $data['summary']['height']) : $data['summary']['height'];
+				$data['blocks'] = $service->blocks($data['start']);
+				if (!$data['blocks']) $data['message'] = 'Block data is not available from this node yet.';
+			}
+			$data['txpage'] = ctype_digit($query['txpage']) ? min(100000, (int) $query['txpage']) : 0;
+		} catch (\InvalidArgumentException | \OutOfBoundsException $e) {
+			Yii::$app->response->statusCode = $e instanceof \InvalidArgumentException ? 400 : 404;
+			$data['message'] = $e->getMessage();
 		}
-
-		if($coin && !empty($txid))
-		{
-			$remote = new WalletRPC($coin);
-			$tx = $remote->getrawtransaction($txid, 1);
-			if (!$tx) $tx = $remote->gettransaction($txid);
-
-			$hash = Yii::$app->ConversionUtils->arraySafeVal($tx,'blockhash');
-		}
-
-		if($coin && !empty($hash))
-			return $this->render('block', array('coin'=>$coin, 'hash'=>$hash));
-
-		else if($coin)
-			return $this->render('coin', array('coin'=>$coin));
-
-		else
-			return $this->render('index');
+		return $this->render('modern', ['coin' => $coin, 'data' => $data]);
 	}
 
 	// alias...
@@ -155,26 +166,16 @@ class ExplorerController extends BaseController
 	public function actionSearch()
 	{
 		$utils = Yii::$app->YiimpUtils;
-		$height = (int) $utils->getparam('height');
-		$txid = $utils->gethexparam('txid');
-		$hash = $utils->gethexparam('hash');
-		$q = $utils->gethexparam('q');
-		$url = '/'; // defaults to home on invalid search
-		$sym = $utils->getparam('SYM', NULL);
-		if ($sym !== null) {
-			// only for visible coins
-			$sym = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $sym);
-			if ($sym !== '') $url = "/explorer/{$sym}?";
-		} else if ($utils->getparam('id', NULL) !== NULL) {
-			// only for hidden coins
-			$url = '/explorer/'.(int) $utils->getparam('id').'?';
+		$symbol = $utils->getparam('SYM', '');
+		$symbol = is_string($symbol) ? preg_replace('/[^A-Za-z0-9_-]/', '', $symbol) : '';
+		$route = $symbol !== '' ? '/explorer/' . $symbol : '/explorer/index';
+		$params = [];
+		if ($symbol === '') $params['id'] = (int) $utils->getparam('id', 0);
+		foreach (['height', 'hash', 'txid', 'q'] as $key) {
+			$value = $utils->getparam($key, '');
+			if (is_scalar($value) && (string) $value !== '' && strlen((string) $value) <= 128) $params[$key] = (string) $value;
 		}
-		if (!empty($height)) $url .= "&height=$height";
-		if (!empty($txid)) $url .= "&txid=$txid";
-		if (!empty($hash)) $url .= "&hash=$hash";
-		if (!empty($q)) $url .= "&q=$q";
-
-		return $this->redirect(str_replace('?&', '?', $url));
+		return $this->redirect($route . ($params ? '?' . http_build_query($params) : ''));
 	}
 
 	/**

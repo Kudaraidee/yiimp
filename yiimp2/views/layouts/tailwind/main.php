@@ -122,7 +122,7 @@ SiteBranding::register($this);
     <div class="flex flex-col flex-1 min-w-0 overflow-hidden">
         <main class="flex-1 overflow-y-auto p-6">
 
-            <?php if (!empty($this->title)): ?>
+            <?php if (!empty($this->title) && empty($this->params['hidePageTitle'])): ?>
             <h1 class="text-xl font-semibold text-gray-800 dark:text-gray-100 mb-4">
                 <?= Html::encode($this->title) ?>
             </h1>
