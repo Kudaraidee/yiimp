@@ -4,6 +4,7 @@
 /** @var app\models\LoginForm $model */
 
 use yii\helpers\Html;
+use app\components\SiteBranding;
 
 $this->title = 'Login';
 
@@ -19,6 +20,9 @@ $isLegacy   = Yii::$app->LayoutManager->isLegacy();
 <div class="main-left-box" style="max-width:380px;margin:24px auto;">
 <div class="main-left-title">Admin Login</div>
 <div class="main-left-inner">
+<?php if (SiteBranding::hasLogo()): ?>
+<div style="text-align:center; margin:8px 0 16px; "><?= SiteBranding::label() ?></div>
+<?php endif ?>
 
 <?php if ($model->hasErrors()): ?>
 <p style="color:red;font-size:.9em;"><?= Html::encode($model->getFirstError('username') ?: $model->getFirstError('password') ?: 'Login failed.') ?></p>
@@ -58,7 +62,7 @@ $isLegacy   = Yii::$app->LayoutManager->isLegacy();
 <div class="col-sm-8 col-md-5 col-lg-4">
 <div class="card shadow-sm">
     <div class="card-header py-2 text-center">
-        <strong><?= Html::encode(YIIMP_SITE_NAME) ?></strong>
+        <strong><?= SiteBranding::label() ?></strong>
         <span class="text-muted small ms-1">— Login</span>
     </div>
     <div class="card-body">
@@ -121,7 +125,7 @@ $isLegacy   = Yii::$app->LayoutManager->isLegacy();
             border border-gray-200 dark:border-gray-700 overflow-hidden">
 
     <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700 text-center">
-        <span class="text-sm font-bold text-gray-800 dark:text-gray-100"><?= Html::encode(YIIMP_SITE_NAME) ?></span>
+        <span class="text-sm font-bold text-gray-800 dark:text-gray-100"><?= SiteBranding::label() ?></span>
         <span class="text-xs text-gray-400 dark:text-gray-500 ms-1">— Login</span>
     </div>
 

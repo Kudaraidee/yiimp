@@ -21,6 +21,9 @@ define('YIIMP_BIN',    '/var/www/bin');
 define('YIIMP_SITE_URL',         'pool.example.com');
 define('YIIMP_STRATUM_URL',      YIIMP_SITE_URL);   // change if stratum is on a different host
 define('YIIMP_SITE_NAME',        'YiiMP');
+// Optional branding (paths relative to the web root).
+// define('YIIMP_SITE_LOGO',    '/images/branding/hashsmith-logo.png');
+// define('YIIMP_SITE_FAVICON', '/images/branding/hashsmith-icon.png');
 define('YIIMP_DEFAULT_ALGO',     'x11');
 define('YIIMP_FIAT_ALTERNATIVE', 'EUR');             // base fiat currency shown next to BTC prices
 define('YIIMP_PRODUCTION',       true);

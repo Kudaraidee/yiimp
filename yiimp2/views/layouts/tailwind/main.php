@@ -4,6 +4,7 @@
 /** @var string       $content */
 
 use app\assets\TailwindAsset;
+use app\components\SiteBranding;
 use app\widgets\Alert;
 use app\models\Mining;
 use yii\helpers\Html;
@@ -22,7 +23,7 @@ $etaLabel    = $eta > 60 ? 'in ' . round($eta / 60) . ' min' : 'soon';
 $this->registerCsrfMetaTags();
 $this->registerMetaTag(['charset' => Yii::$app->charset], 'charset');
 $this->registerMetaTag(['name' => 'viewport', 'content' => 'width=device-width, initial-scale=1']);
-$this->registerLinkTag(['rel' => 'icon', 'type' => 'image/x-icon', 'href' => Yii::getAlias('@web/favicon.ico')]);
+SiteBranding::register($this);
 ?>
 <?php $this->beginPage() ?>
 <!DOCTYPE html>
@@ -63,7 +64,7 @@ $this->registerLinkTag(['rel' => 'icon', 'type' => 'image/x-icon', 'href' => Yii
 
     <!-- Logo -->
     <a href="<?= Yii::$app->homeUrl ?>" class="font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
-        <?= Html::encode(YIIMP_SITE_NAME) ?>
+        <?= SiteBranding::label() ?>
     </a>
 
     <!-- Next payout -->

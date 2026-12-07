@@ -4,6 +4,7 @@
 /** @var string       $content */
 
 use app\assets\AdminLteAsset;
+use app\components\SiteBranding;
 use app\widgets\Alert;
 use app\models\Mining;
 use yii\bootstrap5\Html;
@@ -28,7 +29,7 @@ $etaLabel    = $eta > 60 ? 'in ' . round($eta / 60) . ' min' : 'soon';
 $this->registerCsrfMetaTags();
 $this->registerMetaTag(['charset' => Yii::$app->charset], 'charset');
 $this->registerMetaTag(['name' => 'viewport', 'content' => 'width=device-width, initial-scale=1']);
-$this->registerLinkTag(['rel' => 'icon', 'type' => 'image/x-icon', 'href' => Yii::getAlias('@web/favicon.ico')]);
+SiteBranding::register($this);
 ?>
 <?php $this->beginPage() ?>
 <!DOCTYPE html>
@@ -53,7 +54,7 @@ $this->registerLinkTag(['rel' => 'icon', 'type' => 'image/x-icon', 'href' => Yii
                 </li>
                 <li class="nav-item d-none d-md-block">
                     <a class="nav-link fw-bold" href="<?= Yii::$app->homeUrl ?>">
-                        <?= Html::encode(YIIMP_SITE_NAME) ?>
+                        <?= SiteBranding::label() ?>
                     </a>
                 </li>
             </ul>
@@ -105,7 +106,7 @@ $this->registerLinkTag(['rel' => 'icon', 'type' => 'image/x-icon', 'href' => Yii
     <aside class="app-sidebar bg-body-secondary shadow" data-bs-theme="dark">
         <div class="sidebar-brand d-flex align-items-center px-3 py-3">
             <a href="<?= Yii::$app->homeUrl ?>" class="text-white fw-bold text-decoration-none">
-                <i class="bi bi-grid-3x3-gap-fill me-2"></i><?= Html::encode(YIIMP_SITE_NAME) ?>
+                <?php if (!SiteBranding::hasLogo()): ?><i class="bi bi-grid-3x3-gap-fill me-2"></i><?php endif ?><?= SiteBranding::label() ?>
             </a>
         </div>
 
