@@ -61,6 +61,23 @@ void neb_model_init(const uint8_t seed[32], neb_model *m);
  * words u_j of ChaCha8(key). Needs n >= 1; every idx[j] < n. */
 void neb_share_indices(const uint8_t key[32], uint32_t n, uint32_t idx[NEB_NB]);
 
+/* The most model slots a combined ticket covers: the most datasets of a network file. */
+#define NEB_MAX_SLOTS 16
+
+/* The NEB_NB sample indices of slot `slot` for an attempt that covers every slot: the words are bytes 64 * slot to
+ * 64 * slot + 63 of ChaCha8(key), so slot 0 has the indices of neb_share_indices. Needs n >= 1 and
+ * slot < NEB_MAX_SLOTS. */
+void neb_slot_indices(const uint8_t key[32], uint32_t slot, uint32_t n, uint32_t idx[NEB_NB]);
+
+/* The ticket of an attempt that covers k slots, 1 <= k <= NEB_MAX_SLOTS: BLAKE3(digest_0 || ... || digest_(k-1) || key),
+ * where digests holds the k gradient digests in slot order, 32 bytes each. */
+void neb_combined_ticket(const uint8_t *digests, uint32_t k, const uint8_t key[32], uint8_t ticket[32]);
+
+/* neb_share_eval on the samples of slot `slot` (neb_slot_indices), without the ticket: the clipped gradients and
+ * their digest. With slot 0 the outputs are those of neb_share_eval. */
+void neb_share_eval_slot(const neb_model *m, const neb_dataset *ds, const uint8_t key[32], uint32_t slot, int32_t *g1,
+                         int32_t *g2, uint8_t digest[32], uint32_t idx[NEB_NB], uint32_t *nclip);
+
 /* One share on the model m (spec sections 5.2 to 5.4). Outputs: the clipped gradients g1[NEB_N1] and g2[NEB_N2]
  * (g1[h * NEB_NIN + i], g2[o * NEB_NH + h]), the gradient digest and the ticket (32 bytes each). The ticket is the
  * BLAKE3 output in byte order; compare it with a target as a 256-bit little-endian integer. idx may be NULL.

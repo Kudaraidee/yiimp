@@ -280,19 +280,14 @@ struct NEB_JOB
 	uint8_t shares_root[32];
 	uint32_t height;
 	uint32_t expiry;
-	uint8_t slot;
-	uint8_t weights_hash[32];
-	string weights_hex;
-	shared_ptr<NEB_MODEL> model;
+	// Frame order is logical slot order; model->slot is the dataset index.
+	vector<shared_ptr<NEB_MODEL> > models;
 };
 
 static pthread_mutex_t g_neb_lock = PTHREAD_MUTEX_INITIALIZER;
 static NEB_DATASET g_neb_datasets[16];
 static int g_neb_dataset_count = 0;
 static uint8_t g_neb_dataset_hash[32];
-static shared_ptr<NEB_MODEL> g_neb_slot_model[16];
-static shared_ptr<NEB_MODEL> g_neb_last_model;
-static std::map<string, shared_ptr<NEB_MODEL> > g_neb_models;
 static shared_ptr<NEB_JOB> g_neb_current;
 static vector<shared_ptr<NEB_JOB> > g_neb_jobs;
 // Duplicate attempts are keyed by parent and the complete 80-byte header.
@@ -544,35 +539,42 @@ static bool nebhash_evaluate_key(const NEB_JOB &job, const uint8_t key[32], uint
 	// Keep the dataset lock for the whole evaluation: the context points into
 	// g_neb_datasets, so it must not be invalidated while the ticket runs.
 	CommonLock(&g_neb_lock);
-	if (job.slot >= (uint8_t) g_neb_dataset_count || !job.model)
+	if (job.models.empty() || job.models.size() > NEB_MAX_SLOTS)
 	{
 		CommonUnlock(&g_neb_lock);
 		return false;
 	}
-	NEB_DATASET *ds = &g_neb_datasets[job.slot];
-	const neb2_arch *arch = neb2_arch_get(ds->arch);
-	if (!arch || arch->id != job.model->arch)
+	uint8_t digests[32 * NEB_MAX_SLOTS];
+	for (size_t s = 0; s < job.models.size(); s++)
 	{
-		CommonUnlock(&g_neb_lock);
-		return false;
+		const shared_ptr<NEB_MODEL> &model = job.models[s];
+		if (!model || model->slot >= g_neb_dataset_count)
+		{
+			CommonUnlock(&g_neb_lock);
+			return false;
+		}
+		NEB_DATASET *ds = &g_neb_datasets[model->slot];
+		const neb2_arch *arch = neb2_arch_get(ds->arch);
+		if (!arch || arch->id != model->arch)
+		{
+			CommonUnlock(&g_neb_lock);
+			return false;
+		}
+		vector<int32_t> g(arch->nweights);
+		neb2_dataset dataset = {ds->n, neb2_dataset_get, ds};
+		// Legacy single-model jobs always use keystream segment zero,
+		// including odd heights whose dataset index is one.
+		int rc = neb2_share_eval_slot(model->model.get(), &dataset, key,
+			(uint32_t) s, g.data(), digests + 32*s, NULL, NULL);
+		if (rc != 0)
+		{
+			CommonUnlock(&g_neb_lock);
+			return false;
+		}
 	}
-	int32_t *g = (int32_t *) malloc((size_t) arch->nweights * sizeof(int32_t));
-	if (!g)
-	{
-		CommonUnlock(&g_neb_lock);
-		return false;
-	}
-
-	neb2_dataset dataset;
-	dataset.n = ds->n;
-	dataset.get = neb2_dataset_get;
-	dataset.ctx = ds;
-
-	uint8_t digest[32];
-	int eval_rc = neb2_share_eval(job.model->model.get(), &dataset, key, g, digest, ticket, NULL, NULL);
-	free(g);
+	neb_combined_ticket(digests, (uint32_t) job.models.size(), key, ticket);
 	CommonUnlock(&g_neb_lock);
-	return eval_rc == 0;
+	return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -780,7 +782,7 @@ static void nebhash_submit_target(YAAMP_CLIENT *client, YAAMP_JOB_TEMPLATE *temp
 bool nebhash_current_job_ready()
 {
 	CommonLock(&g_neb_lock);
-	bool ready = g_neb_current && g_neb_current->model;
+	bool ready = g_neb_current && !g_neb_current->models.empty();
 	CommonUnlock(&g_neb_lock);
 	return ready;
 }
@@ -1322,12 +1324,7 @@ static bool neb_parse_job(const uint8_t *p, size_t len, shared_ptr<NEB_JOB> &out
 {
 	NEB_READER r(p, len);
 	if (!(out.reset(new NEB_JOB()), r.u64(&out->node_id))) return false;
-	// The Job frame does not carry its dataset slot; it comes from the Model
-	// frame immediately before it. Initialize these fields so a missing or
-	// out-of-order Model is reported deterministically instead of using heap
-	// garbage.
-	out->slot = 0;
-	memset(out->weights_hash, 0, sizeof(out->weights_hash));
+	// Models come from the frames immediately before this Job frame.
 	uint8_t clean;
 	if (!r.u8(&clean) || clean > 1) return false;
 	out->clean = clean != 0;
@@ -1357,18 +1354,6 @@ static bool neb_parse_job(const uint8_t *p, size_t len, shared_ptr<NEB_JOB> &out
 	return r.done();
 }
 
-static void nebhash_install_model(const shared_ptr<NEB_MODEL> &m)
-{
-	char hashhex[65];
-	bytes_to_hex(m->hash, 32, hashhex);
-	CommonLock(&g_neb_lock);
-	g_neb_slot_model[m->slot] = m;
-	g_neb_last_model = m;
-	g_neb_models[hashhex] = m;
-	CommonUnlock(&g_neb_lock);
-	stratumlog("nebhash: model slot %d hash %s\n", m->slot, hashhex);
-}
-
 static void nebhash_install_job(const shared_ptr<NEB_JOB> &job)
 {
 	CommonLock(&g_neb_lock);
@@ -1392,8 +1377,8 @@ static void nebhash_install_job(const shared_ptr<NEB_JOB> &job)
 
 	char parenthash[65];
 	bytes_to_hex(job->parent, 32, parenthash);
-	stratumlog("nebhash: job %llu height %u slot %u bits %08x parent %s clean %d\n",
-		(unsigned long long) job->node_id, job->height, job->slot, job->bits,
+	stratumlog("nebhash: job %llu height %u models %zu bits %08x parent %s clean %d\n",
+		(unsigned long long) job->node_id, job->height, job->models.size(), job->bits,
 		parenthash, job->clean ? 1 : 0);
 	job_signal();
 }
@@ -1499,12 +1484,12 @@ static void nebhash_block_result(bool accepted, uint8_t code)
 }
 
 // Model and parent state belong to one work-service connection. The reference
-// pool always uses the most recent Model frame for the following Job frame and
+// pool uses all Model frames since the previous Job frame, in wire order, and
 // marks a job clean only when its parent changed.
 // A malformed frame means our parser and the node's writer disagree. Reconnect
 // instead of leaving bad bytes buffered or keeping stale model/job state.
 static bool nebhash_handle_node_frame(uint8_t type, const uint8_t *p, size_t len,
-	shared_ptr<NEB_MODEL> &latest_model, bool &have_parent, uint8_t last_parent[32])
+	vector<shared_ptr<NEB_MODEL> > &pending_models, bool &have_parent, uint8_t last_parent[32])
 {
 	if (type == NEB_MSG_MODEL)
 	{
@@ -1519,8 +1504,8 @@ static bool nebhash_handle_node_frame(uint8_t type, const uint8_t *p, size_t len
 			stratumlog("nebhash: malformed model frame\n");
 			return false;
 		}
-		nebhash_install_model(m);
-		latest_model = m;
+		if (pending_models.size() >= NEB_MAX_SLOTS) return false;
+		pending_models.push_back(m);
 		return true;
 	}
 
@@ -1537,9 +1522,7 @@ static bool nebhash_handle_node_frame(uint8_t type, const uint8_t *p, size_t len
 			stratumlog("nebhash: node job extranonce below 8 bytes\n");
 			return false;
 		}
-		// The slot belongs to the most recent Model frame, not the Job frame.
-		uint8_t slot = latest_model ? (uint8_t) latest_model->slot : 0;
-		if (!latest_model || slot >= (uint8_t) g_neb_dataset_count)
+		if (pending_models.empty())
 		{
 			stratumlog("nebhash: no usable model for job\n");
 			return false;
@@ -1549,10 +1532,7 @@ static bool nebhash_handle_node_frame(uint8_t type, const uint8_t *p, size_t len
 		memcpy(last_parent, job->parent, 32);
 		have_parent = true;
 
-		job->model = latest_model;
-		job->slot = slot;
-		memcpy(job->weights_hash, latest_model->hash, 32);
-		job->weights_hex = latest_model->packed_hex;
+		job->models.swap(pending_models);
 		nebhash_install_job(job);
 		return true;
 	}
@@ -1633,7 +1613,7 @@ static void *nebhash_work_thread(void *arg)
 
 		vector<uint8_t> buf;
 		uint8_t tmp[65536];
-		shared_ptr<NEB_MODEL> latest_model;
+		vector<shared_ptr<NEB_MODEL> > pending_models;
 		uint8_t last_parent[32];
 		bool have_parent = false;
 		memset(last_parent, 0, sizeof(last_parent));
@@ -1667,7 +1647,7 @@ static void *nebhash_work_thread(void *arg)
 					bool locked = frame_type == NEB_MSG_RESULT;
 					if (locked) CommonLock(&g_neb_sock_lock);
 					bool ok = nebhash_handle_node_frame(frame_type, buf.data() + 5,
-						framelen - 1, latest_model, have_parent, last_parent);
+						framelen - 1, pending_models, have_parent, last_parent);
 					if (locked) CommonUnlock(&g_neb_sock_lock);
 					if (!ok)
 					{
@@ -1740,13 +1720,13 @@ bool nebhash_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 	CommonLock(&g_neb_lock);
 	shared_ptr<NEB_JOB> job = g_neb_current;
 	CommonUnlock(&g_neb_lock);
-	if (!job || !job->model) return false;
+	if (!job || job->models.empty()) return false;
 
 	templ->created = time(NULL);
 	templ->height = (int) job->height;
 	templ->txcount = (int) job->tx_count;
 	templ->neb_node_id = job->node_id;
-	templ->neb_slot = job->slot;
+	templ->neb_job = job;
 	templ->neb_clean = job->clean;
 	templ->neb_version = job->version;
 	templ->neb_time_start = job->time_start;
@@ -1759,7 +1739,6 @@ bool nebhash_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 	bytes_to_hex(job->target, 32, templ->neb_target);
 	bytes_to_hex(job->share_target, 32, templ->neb_share_target);
 	bytes_to_hex(job->shares_root, 32, templ->neb_shares_root);
-	bytes_to_hex(job->weights_hash, 32, templ->neb_weights_hash);
 	bytes_to_hex(job->parent, 32, templ->prevhash_hex);
 	bytes_to_hex(job->parent, 32, templ->prevhash_be);
 	bytes_to_hex(job->coinbase_prefix.data(), job->coinbase_prefix.size(), templ->coinb1);
@@ -1770,7 +1749,6 @@ bool nebhash_build_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ)
 	snprintf(templ->ntime, sizeof(templ->ntime), "%u", job->time_start);
 
 	snprintf(templ->flags, sizeof(templ->flags), "neb:%llu", (unsigned long long) job->node_id);
-	snprintf(templ->neb_weights_hex, sizeof(templ->neb_weights_hex), "%s", job->weights_hex.c_str());
 	templ->neb_branch.clear();
 	for (size_t i = 0; i < job->branch.size(); i++)
 	{
@@ -1825,15 +1803,22 @@ static void nebhash_client_add_model(YAAMP_CLIENT *client, const char *hash)
 
 static void nebhash_send_model(YAAMP_CLIENT *client, YAAMP_JOB_TEMPLATE *templ)
 {
-	if (nebhash_client_has_model(client, templ->neb_weights_hash)) return;
-	client_call(client, "mining.set_model", "[%d,\"%s\",\"%s\"]",
-		templ->neb_slot, templ->neb_weights_hash, templ->neb_weights_hex);
-	nebhash_client_add_model(client, templ->neb_weights_hash);
+	for (size_t s = 0; s < templ->neb_job->models.size(); s++)
+	{
+		const shared_ptr<NEB_MODEL> &model = templ->neb_job->models[s];
+		char hash[65];
+		bytes_to_hex(model->hash, 32, hash);
+		if (nebhash_client_has_model(client, hash)) continue;
+		client_call(client, "mining.set_model", "[%d,\"%s\",\"%s\"]",
+			model->slot, hash, model->packed_hex.c_str());
+		nebhash_client_add_model(client, hash);
+	}
 }
 
 string nebhash_job_mining_notify(YAAMP_JOB *job, YAAMP_CLIENT *client)
 {
 	YAAMP_JOB_TEMPLATE *templ = job->templ;
+	if (!templ || !templ->neb_job || templ->neb_job->models.empty()) return string();
 	bool need_target = client && client->neb_first_job;
 	if (client)
 	{
@@ -1860,6 +1845,30 @@ string nebhash_job_mining_notify(YAAMP_JOB *job, YAAMP_CLIENT *client)
 		branch += "\"" + templ->neb_branch[i] + "\"";
 	}
 	branch += "]";
+	string models;
+	const vector<shared_ptr<NEB_MODEL> > &job_models = templ->neb_job->models;
+	if (job_models.size() == 1)
+	{
+		char hash[65], fields[128];
+		bytes_to_hex(job_models[0]->hash, 32, hash);
+		snprintf(fields, sizeof(fields), "\"slot\":%d,\"weights_hash\":\"%s\"",
+			job_models[0]->slot, hash);
+		models = fields;
+	}
+	else
+	{
+		string slots = "[", hashes = "[";
+		for (size_t s = 0; s < job_models.size(); s++)
+		{
+			char hash[65], slot[16];
+			bytes_to_hex(job_models[s]->hash, 32, hash);
+			snprintf(slot, sizeof(slot), "%d", job_models[s]->slot);
+			if (s) { slots += ","; hashes += ","; }
+			slots += slot;
+			hashes += string("\"") + hash + "\"";
+		}
+		models = "\"slots\":" + slots + "],\"weights_hashes\":" + hashes + "]";
+	}
 
 	char notification[512];
 	int n = snprintf(notification, sizeof(notification),
@@ -1869,14 +1878,13 @@ string nebhash_job_mining_notify(YAAMP_JOB *job, YAAMP_CLIENT *client)
 		"\"bits\":%u,\"target\":\"%s\",\"share_target\":\"%s\","
 		"\"coinbase_prefix\":\"%s\",\"coinbase_suffix\":\"%s\","
 		"\"branch\":%s,\"tx_count\":%u,\"shares_root\":\"%s\","
-		"\"height\":%u,\"slot\":%u,\"weights_hash\":\"%s\",\"expiry\":%u"
+		"\"height\":%u,%s,\"expiry\":%u"
 		"}]}\n",
 		job->id, clean ? "true" : "false", templ->neb_version,
 		templ->prevhash_hex, templ->neb_time_start, templ->neb_time_window,
 		templ->neb_bits, templ->neb_target, templ->neb_share_target,
 		templ->coinb1, templ->coinb2, branch.c_str(), templ->neb_tx_count,
-		templ->neb_shares_root, (unsigned) templ->height, templ->neb_slot,
-		templ->neb_weights_hash, templ->neb_expiry);
+		templ->neb_shares_root, (unsigned) templ->height, models.c_str(), templ->neb_expiry);
 	if (n < 0) return string();
 
 	// Build the full line once so a large merkle branch or coinbase cannot be
@@ -1892,14 +1900,13 @@ string nebhash_job_mining_notify(YAAMP_JOB *job, YAAMP_CLIENT *client)
 		"\"bits\":%u,\"target\":\"%s\",\"share_target\":\"%s\","
 		"\"coinbase_prefix\":\"%s\",\"coinbase_suffix\":\"%s\","
 		"\"branch\":%s,\"tx_count\":%u,\"shares_root\":\"%s\","
-		"\"height\":%u,\"slot\":%u,\"weights_hash\":\"%s\",\"expiry\":%u"
+		"\"height\":%u,%s,\"expiry\":%u"
 		"}]}\n",
 		job->id, clean ? "true" : "false", templ->neb_version,
 		templ->prevhash_hex, templ->neb_time_start, templ->neb_time_window,
 		templ->neb_bits, templ->neb_target, templ->neb_share_target,
 		templ->coinb1, templ->coinb2, branch.c_str(), templ->neb_tx_count,
-		templ->neb_shares_root, (unsigned) templ->height, templ->neb_slot,
-		templ->neb_weights_hash, templ->neb_expiry);
+		templ->neb_shares_root, (unsigned) templ->height, models.c_str(), templ->neb_expiry);
 	out.assign(buf);
 	free(buf);
 	return out;
@@ -1970,7 +1977,7 @@ static void nebhash_submit_chain_share(YAAMP_COIND *coind, const NEB_JOB &job,
 	json_value_free(json);
 }
 
-static bool nebhash_submit_block(YAAMP_COIND *coind, const shared_ptr<NEB_JOB> &job,
+static bool nebhash_submit_block(YAAMP_COIND *coind, const shared_ptr<const NEB_JOB> &job,
 	const uint8_t *extranonce, size_t extranonce_len, uint32_t ntime, uint32_t nonce,
 	const NEB_PENDING_BLOCK *pending)
 {
@@ -2080,7 +2087,7 @@ bool nebhash_submit(YAAMP_CLIENT *client, json_value *json_params)
 		return true;
 	}
 	YAAMP_JOB_TEMPLATE *templ = job->templ;
-	if (!templ || !templ->neb_node_id || !templ->neb_weights_hex[0] || !job->coind)
+	if (!templ || !templ->neb_node_id || !templ->neb_job || !job->coind)
 	{
 		object_unlock(job);
 		nebhash_send_error(client,21, "Invalid job");
@@ -2130,45 +2137,9 @@ bool nebhash_submit(YAAMP_CLIENT *client, json_value *json_params)
 	memcpy(extranonce + 4, en2, en2len);
 	size_t extranonce_len = 4 + en2len;
 
-	CommonLock(&g_neb_lock);
-	shared_ptr<NEB_MODEL> model = g_neb_models[string(templ->neb_weights_hash)];
-	CommonUnlock(&g_neb_lock);
-	if (!model)
-	{
-		object_unlock(job);
-		nebhash_send_error(client,20, "Model not available");
-		return true;
-	}
-
-	// Rebuild the immutable part of the job from the template. Templates are
-	// self-contained so late shares after a job change still verify.
-	shared_ptr<NEB_JOB> nbjob(new NEB_JOB());
-	nbjob->node_id = templ->neb_node_id;
-	nbjob->version = templ->neb_version;
-	nbjob->time_start = templ->neb_time_start;
-	nbjob->time_window = templ->neb_time_window;
-	nbjob->bits = templ->neb_bits;
-	nbjob->tx_count = templ->neb_tx_count;
-	nbjob->expiry = templ->neb_expiry;
-	nbjob->slot = (uint8_t) templ->neb_slot;
-	nbjob->extranonce_size = templ->neb_extranonce_size;
-	nbjob->model = model;
-	parse_hex_bytes(templ->prevhash_hex, 32, nbjob->parent);
-	parse_hex_bytes(templ->neb_target, 32, nbjob->target);
-	parse_hex_bytes(templ->neb_share_target, 32, nbjob->share_target);
-	parse_hex_bytes(templ->neb_shares_root, 32, nbjob->shares_root);
-	nbjob->coinbase_prefix.resize(strlen(templ->coinb1)/2);
-	if (!nbjob->coinbase_prefix.empty())
-		parse_hex_bytes(templ->coinb1, nbjob->coinbase_prefix.size(), nbjob->coinbase_prefix.data());
-	nbjob->coinbase_suffix.resize(strlen(templ->coinb2)/2);
-	if (!nbjob->coinbase_suffix.empty())
-		parse_hex_bytes(templ->coinb2, nbjob->coinbase_suffix.size(), nbjob->coinbase_suffix.data());
-	for (size_t i = 0; i < templ->neb_branch.size(); i++)
-	{
-		uint8_t b[32];
-		if (parse_hex_bytes(templ->neb_branch[i].c_str(), 32, b))
-			nbjob->branch.push_back(vector<uint8_t>(b, b + 32));
-	}
+	// The snapshot owns every model and the node's complete coinbase prefix,
+	// including the parent-state commitment from the activation height.
+	shared_ptr<const NEB_JOB> nbjob = templ->neb_job;
 
 	uint8_t header[80], key[32], ticket[32];
 	nebhash_build_header(*nbjob, extranonce, extranonce_len, ntime, nonce, header);

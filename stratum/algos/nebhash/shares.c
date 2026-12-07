@@ -41,20 +41,31 @@ void neb_model_init(const uint8_t seed[32], neb_model *m) {
   memset(m->r2, 0, sizeof m->r2);
 }
 
-void neb_share_indices(const uint8_t key[32], uint32_t n, uint32_t idx[NEB_NB]) {
-  uint8_t u[64];
-  chacha8_stream(key, u, sizeof u);
+void neb_slot_indices(const uint8_t key[32], uint32_t slot, uint32_t n, uint32_t idx[NEB_NB]) {
+  uint8_t u[64 * NEB_MAX_SLOTS];
+  if (slot >= NEB_MAX_SLOTS) slot = NEB_MAX_SLOTS - 1; /* callers check the slot; never read past the buffer */
+  chacha8_stream(key, u, 64 * ((size_t)slot + 1));
   /* u_j < 2^32 and n < 2^32, so the product fits in uint64 and the quotient by 2^32 is below n. */
-  for (int j = 0; j < NEB_NB; j++) idx[j] = (uint32_t)(((uint64_t)get_le32(u + 4 * j) * n) >> 32);
+  for (int j = 0; j < NEB_NB; j++) idx[j] = (uint32_t)(((uint64_t)get_le32(u + 64 * slot + 4 * j) * n) >> 32);
 }
 
-void neb_share_eval(const neb_model *m, const neb_dataset *ds, const uint8_t key[32], int32_t *g1, int32_t *g2,
-                    uint8_t digest[32], uint8_t ticket[32], uint32_t idx_out[NEB_NB], uint32_t *nclip) {
+void neb_share_indices(const uint8_t key[32], uint32_t n, uint32_t idx[NEB_NB]) { neb_slot_indices(key, 0, n, idx); }
+
+void neb_combined_ticket(const uint8_t *digests, uint32_t k, const uint8_t key[32], uint8_t ticket[32]) {
+  uint8_t in[32 * NEB_MAX_SLOTS + 32];
+  if (k > NEB_MAX_SLOTS) k = NEB_MAX_SLOTS;
+  memcpy(in, digests, 32 * (size_t)k);
+  memcpy(in + 32 * (size_t)k, key, 32);
+  neb_blake3_hash(in, 32 * (size_t)k + 32, ticket);
+}
+
+void neb_share_eval_slot(const neb_model *m, const neb_dataset *ds, const uint8_t key[32], uint32_t slot, int32_t *g1,
+                         int32_t *g2, uint8_t digest[32], uint32_t idx_out[NEB_NB], uint32_t *nclip) {
   uint32_t idx[NEB_NB];
   uint8_t X[NEB_NB][NEB_NIN];
   int T[NEB_NB][NEB_NOUT];
   int y1[NEB_NB][NEB_NH], a1[NEB_NB][NEB_NH], E1[NEB_NB][NEB_NH], E2[NEB_NB][NEB_NOUT];
-  neb_share_indices(key, ds->n, idx);
+  neb_slot_indices(key, slot, ds->n, idx);
   if (idx_out) memcpy(idx_out, idx, sizeof idx);
   for (int b = 0; b < NEB_NB; b++) {
     const int label = ds->get(ds->ctx, idx[b], X[b]);
@@ -108,9 +119,14 @@ void neb_share_eval(const neb_model *m, const neb_dataset *ds, const uint8_t key
       D[f & 7] += (uint32_t)c ^ (f + 7919u * 1u);
     }
   if (nclip) *nclip = clipped;
+  for (int d = 0; d < 8; d++) put_le32(digest + 4 * d, D[d]);
+}
+
+void neb_share_eval(const neb_model *m, const neb_dataset *ds, const uint8_t key[32], int32_t *g1, int32_t *g2,
+                    uint8_t digest[32], uint8_t ticket[32], uint32_t idx_out[NEB_NB], uint32_t *nclip) {
+  neb_share_eval_slot(m, ds, key, 0, g1, g2, digest, idx_out, nclip);
   /* ticket = BLAKE3(digest || key), a 64-byte input (section 5.4) */
   uint8_t in[64];
-  for (int d = 0; d < 8; d++) put_le32(digest + 4 * d, D[d]);
   memcpy(in, digest, 32);
   memcpy(in + 32, key, 32);
   neb_blake3_hash(in, sizeof in, ticket);

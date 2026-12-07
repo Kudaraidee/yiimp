@@ -92,13 +92,14 @@ PPCHECK    := $(OUT)/progpowcheck
 GETHCHECK  := $(OUT)/gethcheck
 VEILCHECK  := $(OUT)/sha256dvcheck
 ZANOCHECK  := $(OUT)/zanocheck
+NEBCHECK   := $(OUT)/nebcheck
 STRATUM    := $(OUT)/stratum
 
 .PHONY: all tools libs check vectors hardened asan warnings clean \
         check-hash check-ref check-templ check-xhash check-progpow check-geth check-sha256dv check-zano check-verthash overflow
 .DEFAULT_GOAL := check
 
-all tools: $(HASHCHECK) $(TEMPLCHECK) $(XHASHCHECK) $(PPCHECK) $(GETHCHECK) $(VEILCHECK) $(ZANOCHECK)
+all tools: $(HASHCHECK) $(TEMPLCHECK) $(XHASHCHECK) $(PPCHECK) $(GETHCHECK) $(VEILCHECK) $(ZANOCHECK) $(NEBCHECK)
 
 libs:
 	$(MAKE) -C $(TOP) libs
@@ -137,6 +138,10 @@ $(TEMPLCHECK): $(OUT)/tests/templcheck.o $(OUT)/tests/rpc_mock.o $(OBJ_NOMAIN) $
 $(ZANOCHECK): $(OUT)/tests/zanocheck.o $(OUT)/tests/rpc_mock.o $(OBJ_NOMAIN) $(filter-out $(OBJ_RPC),$(OBJ_CORE)) | libs
 	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
 
+# nebcheck includes work.cpp to exercise its internal wire parser and verifier.
+$(NEBCHECK): $(OUT)/tests/nebcheck.o $(OBJ_NOMAIN) $(filter-out $(OUT)/protocol/nebhash/work.o,$(OBJ_CORE)) | libs
+	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
+
 # XHash vectors link only the vendored library: no stratum or RPC dependencies.
 XHASH_OBJS := $(filter $(OUT)/xhash/%,$(OBJ_CORE))
 
@@ -150,7 +155,7 @@ $(STRATUM): $(OBJ_MAIN) $(OBJ_CORE) | libs
 FIXTURES := $(sort $(dir $(wildcard fixtures/*/coind.conf)))
 OVERFLOW := $(sort $(dir $(wildcard overflow/*/coind.conf)))
 
-check: check-ref check-hash check-templ check-xhash check-progpow check-geth check-sha256dv check-zano check-verthash overflow
+check: check-ref check-hash check-templ check-xhash check-progpow check-geth check-sha256dv check-zano check-neb check-verthash overflow
 
 check-ref: $(HASHCHECK)
 	$(HASHCHECK) --reference vectors/reference.txt
@@ -182,6 +187,10 @@ check-sha256dv: $(VEILCHECK)
 
 check-zano: $(ZANOCHECK)
 	$(ZANOCHECK) vectors/progpowz.txt
+
+.PHONY: check-neb
+check-neb: $(NEBCHECK)
+	$(NEBCHECK) ../protocol/nebhash/tests/combined-ticket.txt
 
 check-verthash: $(HASHCHECK)
 	@if [ -z "$(VERTHASH_DATA)" ]; then echo "verthash: skipped, VERTHASH_DATA not set"; \

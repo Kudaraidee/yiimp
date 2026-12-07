@@ -23,7 +23,7 @@ SUBSCRIBE_KEYS = {
 NOTIFY_KEYS = {
     "job_id", "clean", "version", "parent", "time_start", "time_window",
     "bits", "target", "share_target", "coinbase_prefix", "coinbase_suffix",
-    "branch", "tx_count", "shares_root", "height", "slot", "weights_hash",
+    "branch", "tx_count", "shares_root", "height",
     "expiry",
 }
 
@@ -195,13 +195,30 @@ def main():
         notify_params = notify_msg.get("params", [])
         assert len(notify_params) == 1, notify_msg
         job = notify_params[0]
-        assert set(job) == NOTIFY_KEYS, job
+        combined = "slots" in job
+        model_keys = {"slots", "weights_hashes"} if combined else {"slot", "weights_hash"}
+        assert set(job) == NOTIFY_KEYS | model_keys, job
+        if combined:
+            assert 2 <= len(job["slots"]) <= 16, job
+            assert len(job["weights_hashes"]) == len(job["slots"]), job
+            assert all(isinstance(slot, int) for slot in job["slots"]), job
+            hashes = job["weights_hashes"]
+        else:
+            assert isinstance(job["slot"], int), job
+            hashes = [job["weights_hash"]]
+        assert all(is_hex(h, 64) for h in hashes), job
+        received = {
+            m["params"][1]
+            for m in c.messages
+            if m.get("method") == "mining.set_model"
+        }
+        assert set(hashes) <= received, (job, received)
         assert isinstance(job["job_id"], str) and job["job_id"], job
         assert isinstance(job["clean"], bool) and job["clean"], job
         assert is_hex(job["parent"], 64), job
         assert is_hex(job["target"], 64) and is_hex(job["share_target"], 64), job
         assert isinstance(job["branch"], list), job
-        assert is_hex(job["shares_root"], 64) and is_hex(job["weights_hash"], 64), job
+        assert is_hex(job["shares_root"], 64), job
         print("PASS target/model/notify")
 
         aid = c.send("mining.authorize", [args.wallet + ".devfee", "solo"])

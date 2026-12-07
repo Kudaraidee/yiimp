@@ -1,4 +1,6 @@
+#include <memory>
 
+struct NEB_JOB;
 #define MAX_AUXS	32
 
 class YAAMP_REMOTE;
@@ -137,14 +139,12 @@ struct YAAMP_JOB_TEMPLATE
 	uint32_t neb_bits;
 	uint32_t neb_tx_count;
 	uint32_t neb_expiry;
-	uint8_t neb_slot;
 	uint8_t neb_extranonce_size;
 	char neb_target[65];
 	char neb_share_target[65];
 	char neb_shares_root[65];
-	char neb_weights_hash[65];
-	// KEP1 packs 26,000 four-bit weights into 13,000 bytes (26,000 hex chars).
-	char neb_weights_hex[26001];
+	// Retain the exact models and node coinbase for late submits across updates.
+	std::shared_ptr<const NEB_JOB> neb_job;
 	vector<string> neb_branch;
 };
 

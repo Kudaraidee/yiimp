@@ -283,8 +283,8 @@ static void backward_layer(const neb2_arch *A, const int8_t *wl, int32_t *gl, wo
   }
 }
 
-int neb2_share_eval(const neb2_model *m, const neb2_dataset *ds, const uint8_t key[32], int32_t *g, uint8_t digest[32],
-                    uint8_t ticket[32], uint32_t idx_out[NEB_NB], uint32_t *nclip) {
+int neb2_share_eval_slot(const neb2_model *m, const neb2_dataset *ds, const uint8_t key[32], uint32_t slot, int32_t *g,
+                         uint8_t digest[32], uint32_t idx_out[NEB_NB], uint32_t *nclip) {
   const neb2_arch *A = neb2_arch_get(m->arch);
   if (!A) return -1;
   work W;
@@ -292,7 +292,7 @@ int neb2_share_eval(const neb2_model *m, const neb2_dataset *ds, const uint8_t k
   uint8_t *x = (uint8_t *)malloc((size_t)A->nin);
   if (!x) { free(W.mem); return -1; }
   uint32_t idx[NEB_NB];
-  neb_share_indices(key, ds->n, idx);
+  neb_slot_indices(key, slot, ds->n, idx);
   if (idx_out) memcpy(idx_out, idx, sizeof idx);
   memset(g, 0, (size_t)A->nweights * sizeof(int32_t));
   const int last = A->nlayers - 1;
@@ -324,8 +324,14 @@ int neb2_share_eval(const neb2_model *m, const neb2_dataset *ds, const uint8_t k
     }
   }
   if (nclip) *nclip = clipped;
-  uint8_t in[64];
   for (int d = 0; d < 8; d++) put_le32(digest + 4 * d, D[d]);
+  return 0;
+}
+
+int neb2_share_eval(const neb2_model *m, const neb2_dataset *ds, const uint8_t key[32], int32_t *g, uint8_t digest[32],
+                    uint8_t ticket[32], uint32_t idx_out[NEB_NB], uint32_t *nclip) {
+  if (neb2_share_eval_slot(m, ds, key, 0, g, digest, idx_out, nclip) != 0) return -1;
+  uint8_t in[64];
   memcpy(in, digest, 32);
   memcpy(in + 32, key, 32);
   neb_blake3_hash(in, sizeof in, ticket);

@@ -73,6 +73,11 @@ int neb2_model_init(int arch, const uint8_t seed[32], neb2_model *m);
 int neb2_share_eval(const neb2_model *m, const neb2_dataset *ds, const uint8_t key[32], int32_t *g, uint8_t digest[32],
                     uint8_t ticket[32], uint32_t idx[NEB_NB], uint32_t *nclip);
 
+/* neb2_share_eval on the samples of slot `slot` (neb_slot_indices of shares.h), without the ticket: the clipped
+ * gradient and its digest. With slot 0 the outputs are those of neb2_share_eval. Returns 0, or -1 as neb2_share_eval. */
+int neb2_share_eval_slot(const neb2_model *m, const neb2_dataset *ds, const uint8_t key[32], uint32_t slot, int32_t *g,
+                         uint8_t digest[32], uint32_t idx[NEB_NB], uint32_t *nclip);
+
 /* One sample alone, for a miner that keeps the gradient of every sample of a model state: g[arch->nweights] gets the
  * gradient of this sample before the clip, in model order. The gradient of a share (section 4.2) is the entry-wise sum
  * of the gradients of its NEB_NB samples, clipped afterwards. When fac is not NULL it also gets, for each linear layer

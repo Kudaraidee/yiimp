@@ -1,6 +1,7 @@
 # NEB `nebhash` pool support
 
-This directory adds a `neb-pool/1` stratum listener for NEB v1.0.9 mainnet.
+This directory adds a `neb-pool/1` stratum listener for NEB v1.1.0 mainnet,
+including the combined-ticket upgrade at block 30420.
 
 ## Files
 
@@ -15,11 +16,12 @@ This directory adds a `neb-pool/1` stratum listener for NEB v1.0.9 mainnet.
 
 ## Runtime requirements
 
-- NEB node v1.0.9 (1.0.2+ compatible) with work service on `127.0.0.1:3441`
+- NEB node v1.1.0 or later with work service on `127.0.0.1:3441`
   and JSON-RPC on `127.0.0.1:8432`.
 - Pinned dataset `/home/codex/lrs-nodes/neb-node/neb-datasets.bin`
   (`NMDS||LE32(2)||NMD2 arch=1 N=13404||NMD2 arch=1 N=7089`). Slot is
-  `height mod 2`.
+  `height mod 2` before block 30420. From that height, every attempt covers
+  both models. The dataset file stays unchanged.
 - Stratum config `/home/codex/yiimp-runtime/config/stratum/nebhash.conf`
   (port `3645`, TLS-only port `4645` intentionally commented).
 - SQL migration `sql/2026-11-23-add_algo_nebhash.sql` (algo id `60`, coin id
@@ -42,7 +44,25 @@ This directory adds a `neb-pool/1` stratum listener for NEB v1.0.9 mainnet.
   forwarding is intentionally not used. Block credit is applied only after
   the node returns an accepted two-byte `Result` frame.
 - V1 model frames are not supported. The loader accepts only `NMD2` /
-  `neb2_model` datasets from node v1.0.9.
+  `neb2_model` datasets.
+- All Model frames since the preceding Job belong to that job, in logical
+  slot order. One frame selects the legacy ticket; multiple frames select
+  `BLAKE3(digest_0 || ... || digest_K-1 || key)`. Logical slot `s` takes its
+  samples from bytes `64*s..64*s+63` of `ChaCha8(key)`; a legacy job always
+  takes bytes `0..63`, including jobs on TESS.
+- Combined `mining.notify` jobs send `slots` and `weights_hashes` arrays in
+  place of `slot` and `weights_hash`. Every required model is sent before
+  the notification. Templates retain the complete model snapshot for late
+  submits. The node's coinbase prefix, including its parent-state commitment,
+  is used unchanged.
+- Upgrade miners before block 30420: official CPU/GPU miners 1.1.0, or a
+  third-party release explicitly supporting that height. Attempt rates drop
+  because each attempt evaluates both models; reward and block time stay the
+  same. No pool difficulty or hashrate scaling change is required.
+
+The upstream rules and reference code are pinned to
+[`v1.1.0`](https://github.com/SilasEigen/neb/blob/v1.1.0/spec/combined-ticket.md).
+The same frame-driven activation works on testnet3 at block 200.
 - Password tokens `d=` and `sd=` select the session target before the first
   job. An integer `1..48` keeps the reference pool's `k` shift
   (`target = share_target << k`). Any other positive number is the miner's
@@ -52,6 +72,16 @@ This directory adds a `neb-pool/1` stratum listener for NEB v1.0.9 mainnet.
   both are present. Invalid tokens are ignored.
 
 ## Smoke test
+
+Offline consensus and protocol regression checks (also included in `make check`):
+
+```sh
+make -C stratum/tests check-neb
+```
+
+These replay all 16 combined-ticket vectors from upstream's Python oracle,
+check both model states and legacy odd-height tickets, and exercise frame
+grouping, activation notifications, retained jobs and the coinbase commitment.
 
 With the node replay complete and the stratum unit running:
 
