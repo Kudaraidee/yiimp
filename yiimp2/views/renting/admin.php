@@ -74,7 +74,7 @@ $myDeposit = Yii::$app->session->get('renting-deposit', '');
   <td><?= $job->renterid ?></td>
   <td><?= $job->id ?></td>
   <td><?= Html::a(Html::encode($renter->address), ['/renting', 'address' => $renter->address]) ?></td>
-  <td><?= Html::a(Html::encode($job->algo), ['/site/mining', 'algo' => $job->algo]) ?></td>
+  <td><?= Html::a(Html::encode($job->algo), ['/site/pool', 'algo' => $job->algo]) ?></td>
   <td><?= Html::encode("{$job->host}:{$job->port}") ?></td>
   <td><?= $job->price ?></td>
   <td><?= $speedStr ?></td>

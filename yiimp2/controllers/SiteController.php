@@ -4,6 +4,7 @@ namespace app\controllers;
 
 use Yii;
 use yii\filters\AccessControl;
+use yii\web\NotFoundHttpException;
 use yii\web\Response;
 use yii\filters\VerbFilter;
 
@@ -112,13 +113,38 @@ class SiteController extends BaseController
     }
 
     /**
-     * Mining page action.
+     * Canonical pool page.
      *
-     * @return string
+     * /pool/ keeps the currently selected algo scope; /pool/<algo> selects
+     * that algo (and stores it in the session used by the AJAX partials).
      */
-    public function actionMining()
+    public function actionPool(?string $algo = null)
     {
+        $algo = $algo === null ? '' : trim(strip_tags($algo));
+        if ($algo !== '' && $algo !== 'all') {
+            $valid = Algos::find()->select('name')->where(['name' => $algo])->scalar();
+            if (!$valid) {
+                throw new NotFoundHttpException('Unknown algorithm.');
+            }
+            Yii::$app->session->set('yaamp-algo', $valid);
+        }
+
         return $this->render('mining', ['algoNav' => $this->buildMiningAlgoNav()]);
+    }
+
+    /**
+     * Legacy mining page URL: redirect to the canonical pool page.
+     */
+    public function actionMining(): Response
+    {
+        $algo  = Yii::$app->YiimpUtils->get_algo_param();
+        $valid = $algo !== '' ? Algos::find()->select('name')->where(['name' => $algo])->scalar() : null;
+        if ($valid) {
+            Yii::$app->session->set('yaamp-algo', $valid);
+            return $this->redirect(['/site/pool', 'algo' => $valid]);
+        }
+
+        return $this->redirect(['/site/pool']);
     }
 
     /**
@@ -684,7 +710,7 @@ class SiteController extends BaseController
 	{
 		$base = defined('YIIMP_SITE_URL') ? trim(YIIMP_SITE_URL) : Yii::$app->request->hostInfo;
 		if ($base !== '' && !preg_match('#^https?://#i', $base)) $base = 'https://' . $base;
-		return $this->redirect(rtrim($base, '/') . '/site/mining');
+		return $this->redirect(rtrim($base, '/') . '/pool/');
 	}
 
 	public function actionMiners_results(): string
@@ -1071,9 +1097,13 @@ class SiteController extends BaseController
 	{
 		$algo  = Yii::$app->YiimpUtils->get_algo_param();
 		$valid = Algos::find()->select('name')->where(['name' => $algo])->scalar();
-		Yii::$app->session->set('yaamp-algo', $valid ?: 'all');
+		if (!$valid) {
+			Yii::$app->session->set('yaamp-algo', 'all');
+			return $this->redirect(['/site/pool']);
+		}
 
-		return $this->redirect(['/site/mining']);
+		Yii::$app->session->set('yaamp-algo', $valid);
+		return $this->redirect(['/site/pool', 'algo' => $valid]);
 	}
 
     protected function renderPartialAlgoMemcached($partial, $cachetime=15, $params=[])

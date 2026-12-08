@@ -15,6 +15,9 @@ $active = function (string $url) use ($route, $hasAddress): bool {
     if ($url === '/wallet') {
         return $route === 'site/wallet';
     }
+    if ($url === '/pool' || $url === '/pool/') {
+        return $route === 'site/pool';
+    }
     $path = trim(parse_url($url, PHP_URL_PATH) ?? '', '/');
     if ($path === '') return false;
     if (strpos($path, '/') === false) $path .= '/index';
@@ -38,7 +41,7 @@ $navLink = fn(string $icon, string $label, string $url, bool $isActive = false) 
 
 $publicNav = [
     ['home',     'Home',      '/site/index'],
-    ['pool',     'Pool',      '/site/mining'],
+    ['pool',     'Pool',      '/pool/'],
     ['coins',    'Coins',     '/site/coins'],
     ['wallet',   'Wallet',    '/wallet'],
     ['graphs',   'Graphs',    '/stats'],

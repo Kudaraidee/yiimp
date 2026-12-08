@@ -823,7 +823,7 @@ function page_refresh() {
     }
 }
 function select_algo(algo) {
-    window.location.href = _homeUrl + 'site/algo?algo=' + encodeURIComponent(algo) + '&r=/site/mining';
+    window.location.href = _homeUrl + 'site/algo?algo=' + encodeURIComponent(algo) + '&r=/pool/';
 }
 function main_wallet_refresh() {
     $.get(_homeUrl + 'site/wallet_results?address=' + encodeURIComponent(_username), '', function(d){ $('#main_wallet_results').html(d); updateWalletKpis(); if(typeof lucide!=='undefined')lucide.createIcons(); });

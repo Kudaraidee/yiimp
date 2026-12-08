@@ -514,7 +514,7 @@ var MINING_AUTO_MAX = 7 * 24 * 60 * 60 * 1000; // keep mining live far past the 
 var mining_last_refresh = Date.now();
 
 function select_algo(algo) {
-    window.location.href = '<?= $homeUrl ?>site/algo?algo=' + encodeURIComponent(algo) + '&r=<?= $homeUrl ?>site/mining';
+    window.location.href = '<?= $homeUrl ?>site/algo?algo=' + encodeURIComponent(algo) + '&r=<?= $homeUrl ?>pool/';
 }
 
 function page_refresh() {

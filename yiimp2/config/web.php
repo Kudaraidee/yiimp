@@ -149,6 +149,12 @@ $config = [
             'enablePrettyUrl' => true,
             'showScriptName' => false,
             'rules' => [
+                // Canonical pool pages: /pool/ and /pool/<algo>
+                'pool/<algo:[^/]+>' => 'site/pool',
+                'pool/<algo:[^/]+>/' => 'site/pool',
+                'pool/' => 'site/pool',
+                'pool' => 'site/pool',
+
                 // Canonical wallet pages: /wallet and /wallet/ADDRESS
                 'wallet' => 'site/wallet',
                 'wallet/<address:[^/]+>' => 'site/wallet',

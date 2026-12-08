@@ -581,7 +581,7 @@ if ($isLegacy) {
         ['Reward', Html::encode((string) $coin->reward), 'per block', ''],
         ['Index', Html::encode((string) $index), 'reward × price / diff', ''],
     ];
-    $algoLink = Html::a(Html::encode($coin->algo), '/site/gomining?algo=' . urlencode($coin->algo));
+    $algoLink = Html::a(Html::encode($coin->algo), '/pool/' . urlencode($coin->algo));
     $tiles[] = ['Algo', $algoLink, 'mining page', ''];
     if ($PoS) {
         $stakeVal = $rpcAvailable ? Html::encode((string) ($info['stake'] ?? '')) : '—';
@@ -612,7 +612,7 @@ echo "<td class='{$tdL}'>{$coinImg}</td>";
 echo "<td class='{$tdL}'>{$enBadge}</td>";
 echo "<td class='{$tdL}'><b>" . Html::a(Html::encode($coin->name), Html::encode($coin->blockUrl)) . "</b></td>";
 echo "<td class='{$tdL}'><b>" . Html::encode($coin->symbol) . "</b></td>";
-echo "<td class='{$tdL}'>" . Html::a(Html::encode($coin->algo), '/site/gomining?algo=' . urlencode($coin->algo)) . "</td>";
+echo "<td class='{$tdL}'>" . Html::a(Html::encode($coin->algo), '/pool/' . urlencode($coin->algo)) . "</td>";
 echo "<td class='{$tdR}'>{$diffFmt}</td>";
 
 if (!$rpcAvailable) {

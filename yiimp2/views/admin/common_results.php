@@ -339,7 +339,7 @@ foreach ($algosSorted as [$normVal, $algo]) {
     if ($isLegacy) {
         $rowStyle = "style='background-color:{$algoColor};'";
         echo "<tr class='ssrow' {$rowStyle}>";
-        echo '<td><b>' . Html::a($algo, '/site/gomining?algo=' . $algo) . '</b></td>';
+        echo '<td><b>' . Html::a($algo, '/pool/' . urlencode($algo)) . '</b></td>';
         echo '<td align="left" style="font-size:.8em;" data="' . $ts . '">' . $upIcon . $upTime . '</td>';
         echo '<td align="right" style="font-size:.8em;">' . ($coins ?: '-') . '</td>';
         echo '<td align="right" style="font-size:.8em;">' . ($count ?: '-') . '</td>';
@@ -358,7 +358,7 @@ foreach ($algosSorted as [$normVal, $algo]) {
         $rowBg = "style='background-color:{$algoColor}20;border-left:3px solid {$algoColor};'";
         $aClass = $actualStyles['adminlte'][$actualStyle] ?? '';
         echo "<tr {$rowBg}>";
-        echo '<td class="small fw-bold"><a href="/site/gomining?algo=' . Html::encode($algo) . '" class="text-reset">' . Html::encode($algo) . '</a></td>';
+        echo '<td class="small fw-bold"><a href="/pool/' . Html::encode(urlencode($algo)) . '" class="text-reset">' . Html::encode($algo) . '</a></td>';
         echo '<td class="small text-muted" data="' . $ts . '">' . $upIcon . $upTime . '</td>';
         echo '<td class="text-end small">' . ($coins ?: '-') . '</td>';
         echo '<td class="text-end small">' . ($count ?: '-') . '</td>';
@@ -378,7 +378,7 @@ foreach ($algosSorted as [$normVal, $algo]) {
         $tdR = 'px-2 py-1.5 text-right font-mono tabular-nums text-gray-600 dark:text-gray-300';
         $tdM = 'px-2 py-1.5 text-right tabular-nums text-gray-500 dark:text-gray-400';
         echo "<tr class='hover:bg-gray-50/30 dark:hover:bg-gray-700/10 transition-colors' {$rowBg}>";
-        echo '<td class="px-2 py-1.5 font-semibold"><a href="/site/gomining?algo=' . Html::encode($algo) . '" class="text-gray-800 dark:text-gray-200 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">' . Html::encode($algo) . '</a></td>';
+        echo '<td class="px-2 py-1.5 font-semibold"><a href="/pool/' . Html::encode(urlencode($algo)) . '" class="text-gray-800 dark:text-gray-200 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">' . Html::encode($algo) . '</a></td>';
         echo '<td class="px-2 py-1.5 text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap" data="' . $ts . '">' . $upIcon . $upTime . '</td>';
         echo '<td class="' . $tdM . '">' . ($coins ?: '-') . '</td>';
         echo '<td class="' . $tdM . '">' . ($count ?: '-') . '</td>';
