@@ -42,6 +42,7 @@ if (!empty($info)) {
 // means RPC is online; use the pool DB balance in that case. NEB's native
 // getinfo likewise has no `balance` key.
 $isNeb        = $coin->algo === 'nebhash' || $coin->symbol === 'NEB';
+$isZano       = $coin->algo === 'progpowz' || strtoupper((string) ($coin->rpcencoding ?? '')) === 'ZANO';
 $rpcAvailable = !empty($info) && (isset($info['balance']) || isset($info['blocks']) || $isNeb);
 
 // DCR stake info
@@ -740,6 +741,60 @@ if ($rpcAvailable && !$isNeb) {
     usort($txs, fn($a, $b) => $a['time'] <=> $b['time']);
 }
 
+$zanoTxFallback = false;
+if ($isZano && empty($txs)) {
+    // ZanoRPC has no wallet listtransactions (daemon-only RPC). Fall back to
+    // pool DB records so the admin page still shows payouts and found blocks.
+    $zanoTxFallback = true;
+    $zanoBlocks = \app\models\Blocks::find()
+        ->select(['id', 'height', 'confirmations', 'time', 'amount', 'difficulty', 'category', 'blockhash', 'txhash'])
+        ->where(['coin_id' => $coin->id])
+        ->andWhere(['>=', 'time', $list_since])
+        ->orderBy(['time' => SORT_ASC, 'id' => SORT_ASC])
+        ->limit($maxrows)
+        ->all();
+
+    foreach ($zanoBlocks as $blockRow) {
+        $txs[] = [
+            'time'          => (int) $blockRow->time,
+            'category'      => (string) $blockRow->category,
+            'amount'        => (float) $blockRow->amount,
+            'confirmations' => (int) $blockRow->confirmations,
+            'txid'          => (string) $blockRow->txhash,
+            'blockhash'     => (string) $blockRow->blockhash,
+            'height'        => (int) $blockRow->height,
+            'difficulty'    => (float) $blockRow->difficulty,
+            'address'       => $coin->master_wallet,
+        ];
+    }
+
+    $zanoPayouts = \app\models\Payouts::find()
+        ->alias('p')
+        ->select(['p.id', 'p.amount', 'p.tx', 'p.time', 'a.username', 'p.completed'])
+        ->innerJoin('accounts a', 'a.id = p.account_id')
+        ->where(['p.idcoin' => $coin->id])
+        ->andWhere(['<>', 'p.tx', ''])
+        ->andWhere(['>=', 'p.time', $list_since])
+        ->orderBy(['p.time' => SORT_ASC, 'p.id' => SORT_ASC])
+        ->limit($maxrows)
+        ->asArray()
+        ->all();
+
+    foreach ($zanoPayouts as $payout) {
+        $txs[] = [
+            'time'          => (int) $payout['time'],
+            'category'      => 'send',
+            'amount'        => -abs((float) $payout['amount']),
+            'confirmations' => (int) $payout['completed'] ? 1 : 0,
+            'txid'          => (string) $payout['tx'],
+            'address'       => (string) $payout['username'],
+        ];
+    }
+
+    usort($txs, fn($a, $b) => $a['time'] <=> $b['time']);
+}
+
+$txSourceNote = !empty($zanoTxFallback) ? 'pool DB' : '';
 $txs_array = [];
 $lastday   = '';
 if (!empty($txs)) {
@@ -830,11 +885,14 @@ if ($isLegacy) {
 $moreUrl = '/admin/coinwallet?id=' . $coin->id . '&since=' . (time() - 31 * 86400) . '&rows=' . ($maxrows * 2);
 $moreLink = Html::a('Show more transactions…', $moreUrl);
 
+$txTitle = 'Transactions' . ($txSourceNote ? ' (' . $txSourceNote . ')' : '');
+$txSub = $txSourceNote ? 'pool DB fallback' : 'last ' . $maxrows . ' entries';
+
 if ($isLegacy) {
     echo '<div class="cwd-card">';
     echo '<div class="cwd-card-head"><span class="mn-head-main">'
-       . '<span class="cwd-title">Transactions</span>'
-       . '<span class="cwd-sub">last ' . $maxrows . ' entries</span></span>'
+       . '<span class="cwd-title">' . Html::encode($txTitle) . '</span>'
+       . '<span class="cwd-sub">' . Html::encode($txSub) . '</span></span>'
        . '<span class="mc-badge">' . count($txs_array) . ' entries</span></div>';
     echo '<div id="transactions" class="cwd-scroll"><table class="dataGrid cwd-table"><thead><tr>';
     foreach (['Time', 'Category', 'Amount', 'Height', 'Difficulty', 'Confirm', 'Address', 'Tx'] as $h)
@@ -842,7 +900,9 @@ if ($isLegacy) {
     echo '</tr></thead><tbody>';
 } elseif (!$isTailwind) {
     echo '<div class="card shadow-sm"><div class="card-header py-2 d-flex align-items-center gap-2">';
-    echo '<i class="bi bi-list-ul text-secondary"></i><strong class="small">Transactions</strong></div>';
+    echo '<i class="bi bi-list-ul text-secondary"></i><strong class="small">' . Html::encode($txTitle) . '</strong>';
+    if ($txSourceNote) echo '<span class="badge bg-secondary ms-1">' . Html::encode($txSourceNote) . '</span>';
+    echo '</div>';
     echo '<div class="card-body p-0"><div class="overflow-auto" style="max-height:380px;">';
     echo '<table class="table table-sm table-bordered mb-0"><thead class="table-light sticky-top"><tr>';
     foreach (['Time', 'Category', 'Amount', 'Height', 'Diff.', 'Confs', 'Address', 'Tx'] as $h)
@@ -852,7 +912,9 @@ if ($isLegacy) {
     echo '<div class="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm overflow-hidden">';
     echo '<div class="px-4 py-2.5 border-b border-gray-200 dark:border-gray-700 flex items-center gap-2">';
     echo '<i data-lucide="list" class="w-4 h-4 text-gray-400 shrink-0"></i>';
-    echo '<span class="text-sm font-semibold text-gray-800 dark:text-gray-100">Transactions</span></div>';
+    echo '<span class="text-sm font-semibold text-gray-800 dark:text-gray-100">' . Html::encode($txTitle) . '</span>';
+    if ($txSourceNote) echo '<span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300">' . Html::encode($txSourceNote) . '</span>';
+    echo '</div>';
     echo '<div class="overflow-auto" style="max-height:420px;">';
     echo '<table class="w-full text-xs"><thead>';
     echo '<tr class="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 font-semibold uppercase tracking-wider sticky top-0">';
