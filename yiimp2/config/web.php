@@ -89,12 +89,12 @@ $config = [
     'components' => [
         'request' => [
             'cookieValidationKey' => $cookieValidationKey,
-            'csrfCookie' => ['secure' => true, 'httpOnly' => true, 'sameSite' => \yii\web\Cookie::SAME_SITE_LAX],
+            'csrfCookie' => ['secure' => true, 'httpOnly' => true, 'sameSite' => 'Lax'],
         ],
         'session' => [
             'useStrictMode' => true,
             'useCookies' => true,
-            'cookieParams' => ['secure' => true, 'httponly' => true, 'sameSite' => \yii\web\Cookie::SAME_SITE_LAX],
+            'cookieParams' => ['secure' => true, 'httponly' => true, 'sameSite' => 'Lax'],
         ],
         'response' => [
             'on beforeSend' => static function ($event) {
@@ -111,7 +111,7 @@ $config = [
         'user' => [
             'identityClass' => 'app\models\User',
             'enableAutoLogin' => true,
-            'identityCookie' => ['name' => '_identity', 'secure' => true, 'httpOnly' => true, 'sameSite' => \yii\web\Cookie::SAME_SITE_LAX],
+            'identityCookie' => ['name' => '_identity', 'secure' => true, 'httpOnly' => true, 'sameSite' => 'Lax'],
             'loginUrl' => ['/admin/login'],
         ],
         'errorHandler' => [

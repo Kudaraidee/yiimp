@@ -75,5 +75,12 @@ foreach (['views', 'controllers'] as $dir) {
 }
 securityCheck(!$camelRoutes, 'Hardened routes must be hyphenated: ' . implode(', ', $camelRoutes));
 
+// web/index.php requires config/web.php *before* the vendor autoloader, so
+// dereferencing a Yii class constant there fatals every request (HTTP 500).
+// Only ::class is safe; it is resolved at compile time without autoloading.
+$webConfigSource = file_get_contents(dirname(__DIR__) . '/config/web.php');
+securityCheck(!preg_match('~\\\\?yii\\\\[A-Za-z0-9_\\\\]+::(?!class\b)~', $webConfigSource),
+    'config/web.php must not fetch Yii class constants before the autoloader runs');
+
 $app->session->destroy();
 echo "OK: $checks web security checks\n";
