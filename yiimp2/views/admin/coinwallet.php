@@ -331,9 +331,9 @@ function showSellAmountDialog(marketname, address, marketid, bookmarkid) {
     document.getElementById('btn-sell-confirm').onclick = function () {
         var amount = document.getElementById('input_sell_amount').value;
         if (marketid > 0)
-            window.location.href = '/admin/market/sellto?id=' + marketid + '&amount=' + amount;
+            window.yiimpSecurity.post('/admin/market/sellto?id=' + marketid + '&amount=' + encodeURIComponent(amount));
         else
-            window.location.href = '/admin/bookmark-send?id=' + bookmarkid + '&amount=' + amount;
+            window.yiimpSecurity.post('/admin/bookmark-send?id=' + bookmarkid + '&amount=' + encodeURIComponent(amount));
     };
 
     <?php if ($isTailwind): ?>

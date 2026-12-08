@@ -18,7 +18,7 @@ $pct     = Html::encode($job->percent ?? '');
 $price   = $job ? $cu->mbitcoinvaluetoa($job->price) : '';
 $speed   = $job ? $job->speed / 1_000_000 : '';
 ?>
-<form id="order-edit-form" action="/renting/ordersave" method="post">
+<form id="order-edit-form" action="/renting/order-save" method="post">
 <?= Html::hiddenInput(Yii::$app->request->csrfParam, Yii::$app->request->csrfToken) ?>
 <input type="hidden" name="order_id" value="<?= $id ?>">
 <input type="hidden" name="order_renterid" value="<?= $renter->id ?>">

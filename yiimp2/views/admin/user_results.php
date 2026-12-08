@@ -187,7 +187,7 @@ foreach ($coins as $coinRow) {
         <?php endif ?>
         <?= Html::a('<span class="red">BAN</span>', ['/admin/banuser', 'id' => $uid], [
             'encode'  => false,
-            'onclick' => 'return confirm(' . json_encode('Ban ' . $user->username . '?') . ')',
+            'data-confirm' => 'Ban ' . $user->username . '?',
         ]) ?>
     </td>
 </tr>
@@ -317,7 +317,7 @@ foreach ($coins as $coinRow) {
                     : $actionLink('block',   ['/admin/blockuser',   'wallet' => $user->username], 'warning') ?>
                 <?= Html::a('BAN', ['/admin/banuser', 'id' => $uid], [
                     'class'   => 'btn btn-sm btn-outline-danger py-0',
-                    'onclick' => 'return confirm(' . json_encode('Ban ' . $user->username . '?') . ')',
+                    'data-confirm' => 'Ban ' . $user->username . '?',
                 ]) ?>
             </div>
         </td>
@@ -513,7 +513,7 @@ Yii::$app->ViewUtils->JavascriptReady("
                     : $actionLink('block',   ['/admin/blockuser',   'wallet' => $user->username], 'amber') ?>
                 <?= Html::a('BAN', ['/admin/banuser', 'id' => $uid], [
                     'class'   => 'text-xs text-red-500 dark:text-red-400 hover:underline font-medium transition-colors',
-                    'onclick' => 'return confirm(' . json_encode('Ban ' . $user->username . '?') . ')',
+                    'data-confirm' => 'Ban ' . $user->username . '?',
                 ]) ?>
             </div>
         </td>

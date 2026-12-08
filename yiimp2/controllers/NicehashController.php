@@ -16,6 +16,8 @@ class NicehashController extends BaseController
     public function behaviors(): array
     {
         return [
+            'verbs' => ['class' => \yii\filters\VerbFilter::class,
+                'actions' => \app\components\PostActionPolicy::verbs($this->id)],
             'access' => [
                 'class' => AccessControl::class,
                 'rules' => [[

@@ -66,7 +66,7 @@ foreach ($list as $peer) {
         ? '—' : $conv->datetoa2(max($lastRecv, $lastSend));
     $serviceText = $isZano ? (!empty($peer['inbound']) ? 'Inbound' : 'Outbound') : ($peer['services'] ?? '');
     $removeUrl   = Yii::$app->urlManager->createUrl([
-        'admin/coinpeerremove', 'id' => $coin->id, 'node' => $node,
+        'admin/coinpeer-remove', 'id' => $coin->id, 'node' => $node,
     ]);
 
     $peers[] = compact(
@@ -77,7 +77,7 @@ foreach ($list as $peer) {
 }
 
 $localVersion  = $conv->formatWalletVersion($coin);
-$addNodeAction = Yii::$app->urlManager->createUrl(['admin/coinpeeradd', 'id' => $coin->id]);
+$addNodeAction = Yii::$app->urlManager->createUrl(['admin/coinpeer-add', 'id' => $coin->id]);
 $peerCount     = count($peers);
 $avgPing       = $pingCount ? round($pingSum / $pingCount, 1) . ' ms' : '—';
 $connections   = (is_array($info) || is_object($info))

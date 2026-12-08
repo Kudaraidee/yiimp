@@ -114,7 +114,7 @@ th.addr, td.addr { width: 300px; max-width: 300px; text-overflow: ellipsis; over
     <td><?= $r['btime'] ?></td>
     <td class="addr"><?= Html::encode((string) $market->deposit_address) ?></td>
     <td><?= Html::encode($r['statusLabel']) ?></td>
-    <td class="ops"><a href="/admin/balanceUpdate?market=<?= $market->id ?>">update ticker</a></td>
+    <td class="ops"><a href="/admin/balance-update?market=<?= $market->id ?>">update ticker</a></td>
 </tr>
 <?php endforeach ?>
 </tbody>
@@ -215,7 +215,7 @@ th.addr, td.addr { width: 300px; max-width: 300px; text-overflow: ellipsis; over
         <td><?= $statusBadge ?></td>
         <td class="text-end">
             <?= Html::a('<i class="bi bi-arrow-repeat"></i> ticker',
-                ['/admin/balanceUpdate', 'market' => $market->id],
+                ['/admin/balance-update', 'market' => $market->id],
                 ['class' => 'btn btn-sm btn-outline-secondary', 'encode' => false]) ?>
         </td>
     </tr>
@@ -380,7 +380,7 @@ th.addr, td.addr { width: 300px; max-width: 300px; text-overflow: ellipsis; over
         <td class="px-3 py-2 text-right">
             <?= Html::a(
                 '<i data-lucide="refresh-cw" class="w-3 h-3 mr-1"></i>ticker',
-                ['/admin/balanceUpdate', 'market' => $market->id],
+                ['/admin/balance-update', 'market' => $market->id],
                 ['encode' => false,
                  'class'  => 'inline-flex items-center gap-0.5 text-xs text-gray-500 dark:text-gray-400
                               hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors']) ?>

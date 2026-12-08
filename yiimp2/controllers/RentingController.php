@@ -19,6 +19,12 @@ use app\components\rpc\WalletRPC;
  */
 class RentingController extends BaseController
 {
+    public function behaviors(): array
+    {
+        return ['verbs' => ['class' => \yii\filters\VerbFilter::class,
+            'actions' => \app\components\PostActionPolicy::verbs($this->id)]];
+    }
+
     public function actions(): array
     {
         return [

@@ -130,7 +130,7 @@ if ($isTailwind) {
             <?= Html::a('block',   ['/admin/blockuser',   'wallet' => $user->username]) ?>
         <?php endif ?>
         <?= Html::a('<span class="red">BAN</span>', ['/admin/banuser', 'id' => $user->id], [
-            'onclick' => "return confirm('Ban ' + " . json_encode($user->username) . " + '?')",
+            'data-confirm' => 'Ban ' . $user->username . '?',
         ]) ?>
     </td>
 </tr>
@@ -214,7 +214,7 @@ if ($isTailwind) {
                     : $actionLink('block',   ['/admin/blockuser',   'wallet' => $user->username], 'warning') ?>
                 <?= Html::a('BAN', ['/admin/banuser', 'id' => $user->id], [
                     'class'   => 'btn btn-sm btn-outline-danger py-0',
-                    'onclick' => "return confirm('Ban ' + " . json_encode($user->username) . " + '?')",
+                    'data-confirm' => 'Ban ' . $user->username . '?',
                 ]) ?>
             </div>
         </td>
@@ -370,7 +370,7 @@ Yii::$app->ViewUtils->JavascriptReady("
                     : $actionLink('block',   ['/admin/blockuser',   'wallet' => $user->username], 'amber') ?>
                 <?= Html::a('BAN', ['/admin/banuser', 'id' => $user->id], [
                     'class'   => 'text-xs text-red-500 dark:text-red-400 hover:underline font-medium transition-colors',
-                    'onclick' => "return confirm('Ban ' + " . json_encode($user->username) . " + '?')",
+                    'data-confirm' => 'Ban ' . $user->username . '?',
                 ]) ?>
             </div>
         </td>

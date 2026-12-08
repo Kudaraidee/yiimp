@@ -123,7 +123,7 @@ $limited   = (!$coinId && $userCount === 100);
     <td class="currency"><?= Html::encode($immatureFmt) ?></td>
     <td class="currency red"><?= Html::encode($failedFmt) ?></td>
     <td class="actions"><?php if ($rawFailed > 0): ?>
-        <?= Html::a('[add to balance]', ['/admin/cancelUserPayment', 'id' => $user->id],
+        <?= Html::a('[add to balance]', ['/admin/cancel-user-payment', 'id' => $user->id],
             ['title' => 'Restore failed payouts to user balance']) ?>
     <?php endif ?></td>
 </tr>
@@ -166,10 +166,10 @@ $limited   = (!$coinId && $userCount === 100);
         </div>
         <?php if ($totalFailed > 0): ?>
         <div class="admn-card-foot">
-            <?= Html::a('Reset all failed', ['/admin/cancelUsersPayment', 'id' => $coinId], [
+            <?= Html::a('Reset all failed', ['/admin/cancel-users-payment', 'id' => $coinId], [
                 'class'   => 'admn-pill warn',
                 'title'   => 'Add all failed payouts back to user balances',
-                'onclick' => 'return confirm("Restore all failed payouts for ' . $symbol . ' to user balances?")',
+                'data-confirm' => 'Restore all failed payouts for ' . $symbol . ' to user balances?',
             ]) ?>
         </div>
         <?php endif ?>
@@ -247,7 +247,7 @@ $limited   = (!$coinId && $userCount === 100);
         </td>
         <td class="text-end">
             <?php if ($rawFailed > 0): ?>
-                <?= Html::a('add to balance', ['/admin/cancelUserPayment', 'id' => $user->id], [
+                <?= Html::a('add to balance', ['/admin/cancel-user-payment', 'id' => $user->id], [
                     'class' => 'btn btn-sm btn-outline-warning py-0',
                     'title' => 'Restore failed payouts to user balance',
                 ]) ?>
@@ -298,10 +298,10 @@ $limited   = (!$coinId && $userCount === 100);
                 </td>
             </tr>
             <tr><td colspan="2" class="pt-1">
-                <?= Html::a('Reset all failed', ['/admin/cancelUsersPayment', 'id' => $coinId], [
+                <?= Html::a('Reset all failed', ['/admin/cancel-users-payment', 'id' => $coinId], [
                     'class'   => 'btn btn-sm btn-outline-danger w-100',
                     'title'   => 'Add all failed payouts back to user balances',
-                    'onclick' => 'return confirm("Restore all failed payouts for ' . $symbol . ' to user balances?")',
+                    'data-confirm' => 'Restore all failed payouts for ' . $symbol . ' to user balances?',
                 ]) ?>
             </td></tr>
             <?php endif ?>
@@ -441,7 +441,7 @@ Yii::$app->ViewUtils->JavascriptReady("
 
         <td class="px-3 py-2 text-right">
             <?php if ($hasFailed): ?>
-                <?= Html::a('add to balance', ['/admin/cancelUserPayment', 'id' => $user->id], [
+                <?= Html::a('add to balance', ['/admin/cancel-user-payment', 'id' => $user->id], [
                     'class' => 'text-xs text-amber-600 dark:text-amber-400 hover:underline transition-colors',
                     'title' => 'Restore failed payouts to user balance',
                 ]) ?>
@@ -520,7 +520,7 @@ Yii::$app->ViewUtils->JavascriptReady("
             <td colspan="2" class="px-4 py-2">
                 <?= Html::a(
                     '<i data-lucide="rotate-ccw" class="w-3 h-3 mr-1"></i>Reset all failed',
-                    ['/admin/cancelUsersPayment', 'id' => $coinId],
+                    ['/admin/cancel-users-payment', 'id' => $coinId],
                     [
                         'encode'  => false,
                         'class'   => 'inline-flex items-center w-full justify-center
@@ -530,7 +530,7 @@ Yii::$app->ViewUtils->JavascriptReady("
                                       border border-red-200 dark:border-red-800
                                       hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors',
                         'title'   => 'Add all failed payouts back to user balances',
-                        'onclick' => 'return confirm("Restore all failed payouts for ' . $symbol . ' to user balances?")',
+                        'data-confirm' => 'Restore all failed payouts for ' . $symbol . ' to user balances?',
                     ]
                 ) ?>
             </td>

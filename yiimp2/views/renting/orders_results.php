@@ -78,8 +78,8 @@ foreach ($jobs as $job):
 <?php endif; ?>
 
 <?php if ($rental): ?>
-<button class="main-submit-button" onclick="window.location.href='/renting/jobs_startall'">Start All</button>
-<button class="main-submit-button" onclick="window.location.href='/renting/jobs_stopall'">Stop All</button>
+<button class="main-submit-button" onclick="window.yiimpSecurity.post('/renting/jobs_startall')">Start All</button>
+<button class="main-submit-button" onclick="window.yiimpSecurity.post('/renting/jobs_stopall')">Stop All</button>
 <?php endif; ?>
 
 <br>

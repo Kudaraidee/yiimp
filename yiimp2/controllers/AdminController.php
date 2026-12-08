@@ -36,6 +36,8 @@ class AdminController extends BaseController
     public function behaviors()
     {
         return [
+            'verbs' => ['class' => \yii\filters\VerbFilter::class,
+                'actions' => \app\components\PostActionPolicy::verbs($this->id)],
             'access' => [
                 'class' => AccessControl::class,
                 'rules' => [

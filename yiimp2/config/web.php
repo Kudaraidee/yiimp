@@ -89,11 +89,29 @@ $config = [
     'components' => [
         'request' => [
             'cookieValidationKey' => $cookieValidationKey,
+            'csrfCookie' => ['secure' => true, 'httpOnly' => true, 'sameSite' => \yii\web\Cookie::SAME_SITE_LAX],
+        ],
+        'session' => [
+            'useStrictMode' => true,
+            'useCookies' => true,
+            'cookieParams' => ['secure' => true, 'httponly' => true, 'sameSite' => \yii\web\Cookie::SAME_SITE_LAX],
+        ],
+        'response' => [
+            'on beforeSend' => static function ($event) {
+                // The isolated PHP app is reached through the system nginx TLS
+                // terminator, so X-Forwarded-Proto is the reliable HTTPS signal
+                // here (no trusted proxy is configured for the Yii request).
+                $forwarded = strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+                if (Yii::$app->request->getIsSecureConnection() || $forwarded === 'https') {
+                    $event->sender->headers->set('Strict-Transport-Security', 'max-age=31536000');
+                }
+            },
         ],
         'cache' => $cache_config,
         'user' => [
             'identityClass' => 'app\models\User',
             'enableAutoLogin' => true,
+            'identityCookie' => ['name' => '_identity', 'secure' => true, 'httpOnly' => true, 'sameSite' => \yii\web\Cookie::SAME_SITE_LAX],
             'loginUrl' => ['/admin/login'],
         ],
         'errorHandler' => [

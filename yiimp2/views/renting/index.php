@@ -97,9 +97,9 @@ function graph_price_refresh() {
 function order_edit(jobid) {
     $('#order-modal-title').text('Edit Job');
     $('#btn-order-delete').removeClass('d-none').off('click').on('click', function () {
-        if (confirm('Delete this job?')) window.location.href = '/renting/orderdelete?id=' + jobid;
+        if (confirm('Delete this job?')) window.yiimpSecurity.post('/renting/order-delete?id=' + jobid);
     });
-    $('#order-edit-body').load('/renting/orderdialog?address=' + rentingAddress + '&id=' + jobid, function () {
+    $('#order-edit-body').load('/renting/order-dialog?address=' + rentingAddress + '&id=' + jobid, function () {
         $('#btn-order-submit').off('click').on('click', function () { $('#order-edit-form').submit(); });
         new bootstrap.Modal(document.getElementById('order-edit-modal')).show();
     });
@@ -108,7 +108,7 @@ function order_edit(jobid) {
 function order_new() {
     $('#order-modal-title').text('New Job');
     $('#btn-order-delete').addClass('d-none');
-    $('#order-edit-body').load('/renting/orderdialog?address=' + rentingAddress, function () {
+    $('#order-edit-body').load('/renting/order-dialog?address=' + rentingAddress, function () {
         $('#btn-order-submit').off('click').on('click', function () { $('#order-edit-form').submit(); });
         new bootstrap.Modal(document.getElementById('order-edit-modal')).show();
     });
@@ -119,7 +119,7 @@ function yaamp_withdraw() {
 }
 
 function reset_spent() {
-    if (confirm('Reset the spent counter?')) window.location.href = '/renting/resetspent?address=' + rentingAddress;
+    if (confirm('Reset the spent counter?')) window.yiimpSecurity.post('/renting/reset-spent?address=' + encodeURIComponent(rentingAddress));
 }
 
 function show_job_graph(jobid) {
