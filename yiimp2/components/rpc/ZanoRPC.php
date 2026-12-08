@@ -192,7 +192,10 @@ class ZanoRPC
             $balance = $this->request('getbalance', [], true);
             if (is_array($balance) && isset($balance['unlocked_balance'])) {
                 $info['unlocked_atomic'] = (string) $balance['unlocked_balance'];
-                $info['balance'] = (float) $balance['unlocked_balance'] / 1e12;
+                $info['unlocked_balance'] = (float) $balance['unlocked_balance'] / 1e12;
+                // Use total wallet balance for pool accounting/display; unlocked is
+                // tracked separately because recent Zano outputs may be temporarily locked.
+                $info['balance'] = (float) ($balance['balance'] ?? $balance['unlocked_balance']) / 1e12;
                 $info['wallet_balance'] = (float) ($balance['balance'] ?? 0) / 1e12;
                 // Wallet current_height is the tip index; daemon height is chain size.
                 $info['wallet_height'] = (int) ($wallet['current_height'] ?? -1);
