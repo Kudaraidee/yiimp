@@ -121,7 +121,7 @@ $renderWalletKpis = function () use ($payoutSymbol): void {
     ?>
     <section class="wd-kpis" aria-label="Wallet summary">
         <div class="wd-kpi accent"><span>Balance</span><b id="kpi-balance">—</b><small><?= Html::encode($payoutSymbol) ?></small></div>
-        <div class="wd-kpi"><span>Pending</span><b id="kpi-pending">—</b><small>immature+confirmed</small></div>
+        <div class="wd-kpi"><span>Pending</span><b id="kpi-pending">—</b><small><?= Html::encode($payoutSymbol) ?> (immature + confirmed)</small></div>
         <div class="wd-kpi"><span>Hashrate</span><b id="kpi-hashrate">—</b><small>active algo</small></div>
         <div class="wd-kpi"><span>Workers</span><b id="kpi-workers">—</b><small>connections</small></div>
         <div class="wd-kpi"><span>Blocks</span><b id="kpi-blocks">—</b><small>recent</small></div>
