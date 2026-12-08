@@ -121,7 +121,7 @@ $renderWalletKpis = function () use ($payoutSymbol): void {
     ?>
     <section class="wd-kpis" aria-label="Wallet summary">
         <div class="wd-kpi accent"><span>Balance</span><b id="kpi-balance">—</b><small><?= Html::encode($payoutSymbol) ?></small></div>
-        <div class="wd-kpi"><span>Pending</span><b id="kpi-pending">—</b><small>confirmed</small></div>
+        <div class="wd-kpi"><span>Pending</span><b id="kpi-pending">—</b><small>immature+confirmed</small></div>
         <div class="wd-kpi"><span>Hashrate</span><b id="kpi-hashrate">—</b><small>active algo</small></div>
         <div class="wd-kpi"><span>Workers</span><b id="kpi-workers">—</b><small>connections</small></div>
         <div class="wd-kpi"><span>Blocks</span><b id="kpi-blocks">—</b><small>recent</small></div>
@@ -736,6 +736,11 @@ function summaryValue(label) {
     });
     return val;
 }
+function summaryAmount(label) {
+    var val = summaryValue(label);
+    var m = val.match(/^(-?[\d.]+)/);
+    return m ? m[1] : val;
+}
 function countIn(scope, re) {
     var m = $.trim(scope.text()).match(re);
     return m ? m[1] : '';
@@ -763,8 +768,10 @@ function shownCount(scope) {
 function updateWalletKpis() {
     if (_username === '') return;
 
-    kpiSet('kpi-balance', summaryValue('Balance'));
-    kpiSet('kpi-pending', summaryValue('Pending (confirmed)'));
+    kpiSet('kpi-balance', summaryAmount('Balance'));
+    var pending = (parseFloat(summaryAmount('Pending (immature)')) || 0)
+                + (parseFloat(summaryAmount('Pending (confirmed)')) || 0);
+    kpiSet('kpi-pending', pending.toFixed(8));
 
     var $miners  = $('#main_miners_results');
     var workers  = connectionCount($miners);
