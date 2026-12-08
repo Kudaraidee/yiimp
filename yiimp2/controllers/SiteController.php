@@ -144,7 +144,7 @@ class SiteController extends BaseController
             return $this->redirect(['/site/pool', 'algo' => $valid]);
         }
 
-        return $this->redirect(['/site/pool']);
+        return $this->redirect('/pool/');
     }
 
     /**
@@ -169,7 +169,7 @@ class SiteController extends BaseController
     }
 
     /**
-     * Small summary used by the algo scope bar on /site/mining.
+     * Small summary used by the algo scope bar on the pool page.
      *
      * @return array{active:string,items:array<string,array<string,mixed>>}
      */
@@ -1099,11 +1099,11 @@ class SiteController extends BaseController
 		$valid = Algos::find()->select('name')->where(['name' => $algo])->scalar();
 		if (!$valid) {
 			Yii::$app->session->set('yaamp-algo', 'all');
-			return $this->redirect(['/site/pool']);
+			return $this->redirect('/pool/');
 		}
 
 		Yii::$app->session->set('yaamp-algo', $valid);
-		return $this->redirect(['/site/pool', 'algo' => $valid]);
+		return $this->redirect('/pool/' . rawurlencode($valid));
 	}
 
     protected function renderPartialAlgoMemcached($partial, $cachetime=15, $params=[])

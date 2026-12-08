@@ -148,11 +148,12 @@ $config = [
         'urlManager' => [
             'enablePrettyUrl' => true,
             'showScriptName' => false,
+            // Normalize trailing slashes so the pool URLs accept /pool/ as well
+            // as /pool, and /pool/<algo> as well as /pool/<algo>/.
+            'normalizer' => ['class' => 'yii\web\UrlNormalizer'],
             'rules' => [
                 // Canonical pool pages: /pool/ and /pool/<algo>
                 'pool/<algo:[^/]+>' => 'site/pool',
-                'pool/<algo:[^/]+>/' => 'site/pool',
-                'pool/' => 'site/pool',
                 'pool' => 'site/pool',
 
                 // Canonical wallet pages: /wallet and /wallet/ADDRESS
