@@ -84,6 +84,30 @@ void test_targets()
 	check(zano_diff_to_target(0).IsNull() && zano_diff_to_target(INFINITY).IsNull(), "invalid target inputs");
 }
 
+void test_initial_difficulty()
+{
+	const double saved_min = g_stratum_min_diff, saved_max = g_stratum_max_diff;
+	const bool saved_static = g_stratum_allow_static_diff;
+	g_stratum_min_diff = 10000000;
+	g_stratum_max_diff = 1000000000000.0;
+	g_stratum_allow_static_diff = true;
+	YAAMP_CLIENT client{};
+	for (const auto& item : std::vector<std::pair<string, double>>{
+		{"d=1", 10000000}, {"sd=1", 10000000},
+		{"d=100000000", 100000000}, {"sd=100000000.5", 100000000.5},
+		{"d=10000000000000", 1000000000000.0}})
+	{
+		strcpy(client.password, item.first.c_str());
+		client_initialize_difficulty(&client);
+		check(client.difficulty_actual == item.second, "Zano initial difficulty respects configured bounds");
+		check(client.share_target == zano_diff_to_target(item.second), "Zano initial wire target matches bounded difficulty");
+		check(client.difficulty_fixed == (item.first.substr(0, 2) == "d="), "Zano d pins but sd permits vardiff");
+	}
+	g_stratum_min_diff = saved_min;
+	g_stratum_max_diff = saved_max;
+	g_stratum_allow_static_diff = saved_static;
+}
+
 void test_work_and_submit()
 {
 	g_rpc_mock_handler = mock_rpc;
@@ -197,6 +221,7 @@ int main(int argc, char **argv)
 	stratum_set_algo_flags(g_current_algo);
 	test_hashes(argc > 1 ? argv[1] : "vectors/progpowz.txt");
 	test_targets();
+	test_initial_difficulty();
 	test_work_and_submit();
 	printf("zanocheck: %d failure(s)\n", failures);
 	return failures ? 1 : 0;

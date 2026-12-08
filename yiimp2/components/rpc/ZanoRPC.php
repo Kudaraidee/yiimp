@@ -206,6 +206,102 @@ class ZanoRPC
         return $info;
     }
 
+    private function atomicInteger($value): int
+    {
+        $text = (string) $value;
+        if ((!is_int($value) && !is_string($value)) || !preg_match('/^\d{1,19}$/D', $text)) {
+            throw new \RuntimeException('Invalid Zano reward data');
+        }
+        $text = ltrim($text, '0') ?: '0';
+        if (strlen($text) > strlen((string) PHP_INT_MAX) ||
+            (strlen($text) === strlen((string) PHP_INT_MAX) && strcmp($text, (string) PHP_INT_MAX) > 0)) {
+            throw new \RuntimeException('Zano reward data exceeds integer range');
+        }
+        return (int) $text;
+    }
+
+    // Exact product / median / median, matching Zano's integer penalty formula.
+    // Decimal digits avoid overflowing PHP integers while multiplying atomic units.
+    private function penalizedReward(int $base, int $size, int $median): int
+    {
+        $number = (string) $base;
+        foreach ([2 * $median - $size, $size] as $factor) {
+            $carry = 0; $out = '';
+            for ($i = strlen($number) - 1; $i >= 0; --$i) {
+                $value = (int) $number[$i] * $factor + $carry;
+                $out = ($value % 10) . $out;
+                $carry = intdiv($value, 10);
+            }
+            $number = (string) $carry . $out;
+            $number = ltrim($number, '0') ?: '0';
+        }
+        for ($pass = 0; $pass < 2; ++$pass) {
+            $remainder = 0; $out = '';
+            for ($i = 0; $i < strlen($number); ++$i) {
+                $value = $remainder * 10 + (int) $number[$i];
+                $out .= (string) intdiv($value, $median);
+                $remainder = $value % $median;
+            }
+            $number = ltrim($out, '0') ?: '0';
+        }
+        return $this->atomicInteger($number);
+    }
+
+    private function blockReward(array $header): int|false
+    {
+        // Header reward is the change in already_generated_coins after HF4:
+        // it includes burned fees/coins and can even be zero for negative issuance.
+        // summary_reward/penalty also cannot decode confidential coinbase outputs.
+        // Reproduce the consensus subsidy from this block's base reward and size.
+        $res = $this->request('get_main_block_details', ['id' => $header['hash']]);
+        if ($res === false) return false;
+        try {
+            $block = $res['block_details'] ?? [];
+            if (strtolower((string) ($block['id'] ?? '')) !== strtolower($header['hash']) ||
+                $this->atomicInteger($block['height'] ?? null) !== (int) $header['height']) {
+                throw new \RuntimeException('Zano reward block mismatch');
+            }
+            $raw = json_decode($block['object_in_json'] ?? '', true, 512, JSON_THROW_ON_ERROR);
+            $version = $this->atomicInteger($raw['miner_tx']['version'] ?? null);
+            if ($version < 2) return $this->atomicInteger($header['reward'] ?? null);
+            $base = $this->atomicInteger($block['base_reward'] ?? null);
+            $size = $this->atomicInteger($block['block_cumulative_size'] ?? null);
+            if ($base <= 0 || $size > 2147483647) throw new \RuntimeException('Invalid Zano subsidy or block size');
+            // CURRENCY_BLOCK_GRANTED_FULL_REWARD_ZONE / CURRENCY_REWARD_BLOCKS_WINDOW.
+            if ($size <= 125000 || (int) $header['height'] === 0) return $base;
+            $count = min(400, (int) $header['height']);
+            $start = (int) $header['height'] - $count;
+            $history = $this->request('get_blocks_details', ['height_start' => $start,
+                'count' => $count, 'ignore_transactions' => true]);
+            if ($history === false) return false;
+            $blocks = $history['blocks'] ?? [];
+            if (!is_array($blocks) || count($blocks) !== $count) throw new \RuntimeException('Incomplete Zano reward window');
+            usort($blocks, static fn($a, $b) => ($a['height'] ?? -1) <=> ($b['height'] ?? -1));
+            $sizes = []; $previous = null;
+            foreach ($blocks as $index => $item) {
+                $id = strtolower((string) ($item['id'] ?? ''));
+                if ($this->atomicInteger($item['height'] ?? null) !== $start + $index ||
+                    !preg_match('/^[0-9a-f]{64}$/D', $id) || !empty($item['is_orphan']) ||
+                    ($previous !== null && strtolower((string) ($item['prev_id'] ?? '')) !== $previous)) {
+                    throw new \RuntimeException('Invalid Zano reward window');
+                }
+                $itemSize = $this->atomicInteger($item['block_cumulative_size'] ?? null);
+                if ($itemSize > 2147483647) throw new \RuntimeException('Invalid Zano reward window size');
+                $sizes[] = $itemSize; $previous = $id;
+            }
+            if ($previous !== strtolower((string) ($header['prev_hash'] ?? ''))) throw new \RuntimeException('Zano reward window does not match parent');
+            sort($sizes, SORT_NUMERIC); $middle = intdiv(count($sizes), 2);
+            $median = count($sizes) % 2 ? $sizes[$middle] : intdiv($sizes[$middle - 1] + $sizes[$middle], 2);
+            $median = max(125000, $median);
+            if ($size <= $median) return $base;
+            if ($size > 2 * $median) throw new \RuntimeException('Zano block exceeds reward size limit');
+            return $this->penalizedReward($base, $size, $median);
+        } catch (\Throwable $e) {
+            $this->error = $e->getMessage();
+            return false;
+        }
+    }
+
     private function block(string $hash)
     {
         $hash = strtolower(preg_replace('/^0x/i', '', $hash));
@@ -224,10 +320,12 @@ class ZanoRPC
             $orphan = strtolower($main['block_header']['hash']) !== $hash;
         }
         $conf = $orphan ? -1 : (int) ($h['depth'] ?? 0) + 1;
+        $reward = $orphan ? 0 : $this->blockReward($h);
+        if ($reward === false) return false;
         $block = array_merge($h, ['hash' => $hash, 'confirmations' => $conf,
             'previousblockhash' => $h['prev_hash'] ?? '', 'time' => $h['timestamp'] ?? 0,
             'difficulty' => (float) ($h['difficulty'] ?? 0), 'version' => (int) ($h['major_version'] ?? 0), 'tx' => [$hash],
-            'reward' => (float) ($h['reward'] ?? 0) / 1e12]);
+            'reward' => $reward / 1e12]);
         // Use the block hash as the pool reward identifier, like the GETH
         // adapter. Confirmation accounting never invents a Bitcoin wallet tx.
         return $this->blocks[$hash] = $block;

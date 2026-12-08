@@ -476,6 +476,9 @@ void client_initialize_difficulty(YAAMP_CLIENT *client)
 		double diff = atof(value);
 		if (diff > 0 && isfinite(diff))
 		{
+			// Zano difficulty is an expected hash count: d=1 admits every
+			// hash and can overflow the miner's solution queue immediately.
+			if (is_zano) diff = client_normalize_difficulty(diff, client);
 			client->difficulty_actual = diff;
 			if (is_gpu_vardiff())
 			{

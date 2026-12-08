@@ -27,7 +27,9 @@ $rpc = new ZanoRPC($coin, function($method,$params,$isWallet) use (&$state,&$wal
         'getblockheaderbyhash','getblockheaderbyheight'=>['block_header'=>$header],
         'transfer'=>['tx_hash'=>$txHash],
         'get_blocks_details'=>['blocks'=>[]],
-        'get_main_block_details','get_alt_block_details'=>['block_details'=>['id'=>str_repeat('a',64)]],
+        'get_main_block_details','get_alt_block_details'=>['block_details'=>['id'=>$header['hash'],
+            'height'=>$header['height'],'base_reward'=>1000000000000,'block_cumulative_size'=>41678,
+            'object_in_json'=>json_encode(['miner_tx'=>['version'=>4]])]],
         'get_tx_details'=>['tx_info'=>['id'=>str_repeat('c',64),'fee'=>10000000000]],
         default=>throw new RuntimeException('Unexpected RPC: '.$method),
     };
