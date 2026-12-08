@@ -1008,6 +1008,47 @@ static void neb_copy_field(char *dst, size_t size, const char *src)
 	dst[size - 1] = 0;
 }
 
+static bool nebhash_valid_evm_address(const char *address)
+{
+	if (!address) return false;
+	size_t len = strlen(address);
+	if (len != 42) return false;
+	if (address[0] != '0' || (address[1] != 'x' && address[1] != 'X')) return false;
+	for (size_t i = 2; i < 42; i++)
+		if (!isxdigit((unsigned char) address[i])) return false;
+	// Reject the zero address.
+	for (size_t i = 2; i < 42; i++)
+		if (address[i] != '0') return true;
+	return false;
+}
+
+static bool nebhash_password_requests_quote(const char *password)
+{
+	if (!password || !*password || !g_quote_symbol[0]) return false;
+	char needle[64];
+	snprintf(needle, sizeof(needle), "c=%s", g_quote_symbol);
+	const char *p = password;
+	size_t nlen = strlen(needle);
+	for (; *p; p++)
+	{
+		if (strncasecmp(p, needle, nlen) == 0)
+		{
+			char next = p[nlen];
+			if (!next || next == ',' || next == ';' || isspace((unsigned char) next)) return true;
+		}
+	}
+	return false;
+}
+
+static bool nebhash_valid_login_address(const char *address, const char *password)
+{
+	if (nebhash_valid_address(address)) return true;
+	// Allow 0x EVM addresses only for explicit quote-payout mining (e.g. c=USDT),
+	// so a non-neb1 address cannot be used as a native NEB payout identity.
+	if (nebhash_valid_evm_address(address) && nebhash_password_requests_quote(password)) return true;
+	return false;
+}
+
 void nebhash_split_login(const char *login, char address[1088], char worker[1088])
 {
 	snprintf(address, 1088, "%s", login ? login : "");
@@ -1044,7 +1085,7 @@ bool nebhash_add_login(YAAMP_CLIENT *client, const char *login, const char *pass
 
 	char address[1088], worker[1088];
 	nebhash_split_login(login, address, worker);
-	if (!nebhash_valid_address(address) || !nebhash_valid_worker(worker)) return false;
+	if (!nebhash_valid_login_address(address, password) || !nebhash_valid_worker(worker)) return false;
 
 	bool solo = password && strcasestr(password, "solo");
 	int idx = neb_login_index(client, login);
