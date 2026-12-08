@@ -53,7 +53,8 @@ SiteBranding::register($this);
 
     $items_navbar = [
             ['label' => 'Home', 'url' => ['/site/index']],
-            ['label' => 'Pool', 'url' => ['/site/pool']],
+            ['label' => 'Pool', 'url' => '/pool/',
+             'active' => Yii::$app->controller->id === 'site' && Yii::$app->controller->action->id === 'pool'],
             ['label' => 'Difficulty', 'url' => ['/site/diff'],
              'active' => Yii::$app->controller->id === 'site' && Yii::$app->controller->action->id === 'diff'],
             ['label' => 'Coins', 'url' => ['/site/coins'],
