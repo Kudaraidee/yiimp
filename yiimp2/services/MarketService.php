@@ -493,9 +493,9 @@ class MarketService
         $txFee = (float) ($info['paytxfee'] ?? 0);
 
         // Send to symbol2 master wallet (alias coin relay)
-        if (!empty($coin->symbol2)) {
+        if (!empty($coin->symbol2) && strtoupper((string) $coin->symbol2) !== strtoupper((string) $coin->symbol)) {
             $aliasCoin = Coins::find()->where(['symbol' => $coin->symbol2])->one();
-            if (!$aliasCoin) {
+            if (!$aliasCoin || (int) $aliasCoin->id === (int) $coin->id) {
                 return false;
             }
             if ($dryRun) {
