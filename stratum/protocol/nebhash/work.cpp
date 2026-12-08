@@ -1022,20 +1022,27 @@ static bool nebhash_valid_evm_address(const char *address)
 	return false;
 }
 
-static bool nebhash_password_requests_quote(const char *password)
+static bool nebhash_password_requests_non_native_symbol(const char *password, const char *native_symbol)
 {
-	if (!password || !*password || !g_quote_symbol[0]) return false;
-	char needle[64];
-	snprintf(needle, sizeof(needle), "c=%s", g_quote_symbol);
+	if (!password || !*password) return false;
 	const char *p = password;
-	size_t nlen = strlen(needle);
-	for (; *p; p++)
+	while (*p)
 	{
-		if (strncasecmp(p, needle, nlen) == 0)
+		if ((*p == 'c' || *p == 'C') && p[1] == '=')
 		{
-			char next = p[nlen];
-			if (!next || next == ',' || next == ';' || isspace((unsigned char) next)) return true;
+			const char *v = p + 2;
+			size_t len = 0;
+			while (v[len] && v[len] != ',' && v[len] != ';' && !isspace((unsigned char) v[len]))
+				len++;
+			if (len > 0 && len < 32)
+			{
+				if (!native_symbol || !*native_symbol || strncasecmp(v, native_symbol, len) != 0 || strlen(native_symbol) != len)
+					return true;
+			}
+			p = v + len;
+			continue;
 		}
+		p++;
 	}
 	return false;
 }
@@ -1043,9 +1050,10 @@ static bool nebhash_password_requests_quote(const char *password)
 static bool nebhash_valid_login_address(const char *address, const char *password)
 {
 	if (nebhash_valid_address(address)) return true;
-	// Allow 0x EVM addresses only for explicit quote-payout mining (e.g. c=USDT),
-	// so a non-neb1 address cannot be used as a native NEB payout identity.
-	if (nebhash_valid_evm_address(address) && nebhash_password_requests_quote(password)) return true;
+	// Allow 0x EVM addresses only when an explicit non-native payout symbol is
+	// requested (e.g. c=USDT/c=LAX). Native NEB payout must keep a neb1 address.
+	if (nebhash_valid_evm_address(address) && nebhash_password_requests_non_native_symbol(password, "NEB"))
+		return true;
 	return false;
 }
 

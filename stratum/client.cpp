@@ -402,7 +402,7 @@ bool client_authorize(YAAMP_CLIENT *client, json_value *json_params)
 	{
 		if (!neb_login || !nebhash_add_login(client, neb_login, neb_password))
 		{
-			nebhash_send_error(client, 24, "Invalid login (use neb1... or 0x... with c=USDT)");
+			nebhash_send_error(client, 24, "Invalid login (use neb1... or 0x... with c=SYMBOL)");
 			return true;
 		}
 		client_send_result(client, "true");
@@ -456,7 +456,7 @@ bool client_authorize(YAAMP_CLIENT *client, json_value *json_params)
 			// 0x EVM addresses are accepted only when mining as quote payout (c=USDT).
 			if (!nebhash_add_login(client, neb_login, neb_password))
 			{
-				nebhash_send_error(client, 24, "Invalid login (use neb1... or 0x... with c=USDT)");
+				nebhash_send_error(client, 24, "Invalid login (use neb1... or 0x... with c=SYMBOL)");
 				return true;
 			}
 
@@ -471,7 +471,7 @@ bool client_authorize(YAAMP_CLIENT *client, json_value *json_params)
 			client->worker[sizeof(client->worker) - 1] = '\0';
 			if (strlen(client->username) > MAX_ADDRESS_LEN)
 			{
-				nebhash_send_error(client, 24, "Invalid login (use neb1... or 0x... with c=USDT)");
+				nebhash_send_error(client, 24, "Invalid login (use neb1... or 0x... with c=SYMBOL)");
 				return true;
 			}
 		}
