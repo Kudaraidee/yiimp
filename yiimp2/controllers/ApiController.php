@@ -11,6 +11,7 @@ use app\models\Workers;
 use app\models\Payouts;
 use app\models\Renters;
 use app\models\Jobs;
+use app\components\CoinMiningStats;
 
 /**
  * Public REST API — mirrors the Yii1 ApiController endpoints.
@@ -140,7 +141,7 @@ class ApiController extends Controller
         }
 
         $cache    = Yii::$app->cache;
-        $cacheKey = 'api_currencies';
+        $cacheKey = 'api_currencies_mining_stats_v2';
         $cached   = $cache->get($cacheKey);
         if ($cached !== false) {
             return $this->jsonRaw($cached);
@@ -157,6 +158,10 @@ class ApiController extends Controller
             ->andWhere(['not', ['algo' => null]])
             ->orderBy('symbol')
             ->all();
+
+        $miningStats = CoinMiningStats::index($db->createCommand(
+            CoinMiningStats::query(), [':since' => time() - CoinMiningStats::SHARE_WINDOW]
+        )->queryAll());
 
         $data = [];
         foreach ($coins as $coin) {
@@ -185,23 +190,11 @@ class ApiController extends Controller
             $timeSinceLastShared = $timeLastShared ? time() - $timeLastShared : 0;
             $timeSinceLastSolo   = $timeLastSolo   ? time() - $timeLastSolo   : 0;
 
-            $miners = (int) $db->createCommand(
-                "SELECT COUNT(DISTINCT id) FROM accounts WHERE coinid=:cid AND id IN (SELECT DISTINCT userid FROM workers)",
-                [':cid' => $coin->id]
-            )->queryScalar();
-
-            $workers       = (int) $db->createCommand(
-                "SELECT COUNT(W.userid) FROM workers W INNER JOIN accounts A ON A.id=W.userid WHERE W.algo=:algo AND A.coinid IN (:id, 6)",
-                [':algo' => $coin->algo, ':id' => $coin->id]
-            )->queryScalar();
-            $workersShared = (int) $db->createCommand(
-                "SELECT COUNT(W.userid) FROM workers W INNER JOIN accounts A ON A.id=W.userid WHERE W.algo=:algo AND A.coinid IN (:id, 6) AND W.password NOT LIKE '%m=solo%'",
-                [':algo' => $coin->algo, ':id' => $coin->id]
-            )->queryScalar();
-            $workersSolo   = (int) $db->createCommand(
-                "SELECT COUNT(W.userid) FROM workers W INNER JOIN accounts A ON A.id=W.userid WHERE W.algo=:algo AND A.coinid IN (:id, 6) AND W.password LIKE '%m=solo%'",
-                [':algo' => $coin->algo, ':id' => $coin->id]
-            )->queryScalar();
+            $counts        = $miningStats[(int) $coin->id] ?? CoinMiningStats::emptyCounts();
+            $miners        = $counts['miners'];
+            $workers       = $counts['workers'];
+            $workersShared = $counts['workers_shared'];
+            $workersSolo   = $counts['workers_solo'];
 
             $since  = $timeLast ?: time() - 3600;
             $shares = $db->createCommand(

@@ -136,9 +136,14 @@ class ApiController extends CommonController
             return;
         }
 
-        $json = controller()->memcache->get("api_currencies");
+        $json = controller()->memcache->get("api_currencies_mining_stats_v2");
         if (empty($json)) 
 		{
+			require_once dirname(__DIR__, 4) . '/yiimp2/components/CoinMiningStats.php';
+			$miningStats = \app\components\CoinMiningStats::index(dbolist(
+				\app\components\CoinMiningStats::query(),
+				array(':since' => time() - \app\components\CoinMiningStats::SHARE_WINDOW)
+			));
 
             $data  = array();
             $coins = getdbolist('db_coins', "enable AND visible AND auto_ready AND IFNULL(algo,'PoS')!='PoS' ORDER BY symbol");
@@ -166,10 +171,11 @@ class ApiController extends CommonController
 				if ($timelast_solo > 0)
 					$timesincelast_solo = time() - $timelast_solo;
 
-				$miners = getdbocount('db_accounts', "coinid=:coinid and (id IN (SELECT DISTINCT userid FROM workers))", array(':coinid' => $coin->id));
-				$workers = (int) dboscalar("SELECT count(W.userid) AS workers FROM workers W " . "INNER JOIN accounts A ON A.id = W.userid " . "WHERE W.algo=:algo AND A.coinid IN (:id, 6)",array(':algo' => $coin->algo,':id' => $coin->id));
-				$workers_shared = (int) dboscalar("SELECT count(W.userid) AS workers FROM workers W " . "INNER JOIN accounts A ON A.id = W.userid " . "WHERE W.algo=:algo AND A.coinid IN (:id, 6) and not password like '%m=solo%'",array(':algo' => $coin->algo,':id' => $coin->id));
-				$workers_solo = (int) dboscalar("SELECT count(W.userid) AS workers FROM workers W " . "INNER JOIN accounts A ON A.id = W.userid " . "WHERE W.algo=:algo AND A.coinid IN (:id, 6)and password like '%m=solo%'",array(':algo' => $coin->algo,':id' => $coin->id));
+				$counts = $miningStats[(int) $coin->id] ?? \app\components\CoinMiningStats::emptyCounts();
+				$miners = $counts['miners'];
+				$workers = $counts['workers'];
+				$workers_shared = $counts['workers_shared'];
+				$workers_solo = $counts['workers_solo'];
 				
 				$since  = $timelast ? $timelast : time() - 60 * 60;
 				$shares = dborow("SELECT count(id) AS shares, SUM(difficulty) AS coin_hr FROM shares WHERE time>$since AND algo=:algo AND coinid IN (0,:id)", array(':id' => $coin->id,':algo' => $coin->algo));
@@ -246,7 +252,7 @@ class ApiController extends CommonController
                     $data[$symbol]['symbol'] = $coin->symbol2;
             }
             $json = json_encode($data);
-            controller()->memcache->set("api_currencies", $json, 15, MEMCACHE_COMPRESSED);
+            controller()->memcache->set("api_currencies_mining_stats_v2", $json, 15, MEMCACHE_COMPRESSED);
         }
 
         header('Content-Type: application/json');
