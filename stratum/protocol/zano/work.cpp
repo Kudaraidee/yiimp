@@ -308,8 +308,12 @@ bool zano_eth_get_work(YAAMP_CLIENT *client)
 {
 	if (!g_list_client.Find(client))
 	{
+		// Pool testers probe eth_getWork before login. Identify the reply as
+		// ethproxy and close the rejected probe instead of leaving it idle
+		// until the socket timeout. A real mining session must still log in.
+		client->is_ethproxy = true;
 		client_send_error(client, 20, "Not authorized");
-		return true;
+		return false;
 	}
 
 	YAAMP_JOB *job = job_get_last_for_ethash(client);

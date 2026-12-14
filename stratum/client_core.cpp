@@ -179,7 +179,8 @@ int client_send_error(YAAMP_CLIENT *client, int error, const char *string)
 	else
 		sprintf(buffer3, "%d", client->id_int);
 
-	return socket_send(client->sock, "{\"id\":%s,\"result\":false,\"error\":[%d,\"%s\",null]}\n", buffer3, error, string);
+	const char *version = is_zano && client->is_ethproxy ? "\"jsonrpc\":\"2.0\"," : "";
+	return socket_send(client->sock, "{%s\"id\":%s,\"result\":false,\"error\":[%d,\"%s\",null]}\n", version, buffer3, error, string);
 }
 
 int client_send_result(YAAMP_CLIENT *client, const char *format, ...)
@@ -198,7 +199,10 @@ int client_send_result(YAAMP_CLIENT *client, const char *format, ...)
 	else
 		sprintf(buffer3, "%d", client->id_int);
 
-	return socket_send(client->sock, "{\"id\":%s,\"result\":%s,\"error\":null}\n", buffer3, buffer);
+	// Ethproxy proxies may validate the response envelope before its payload.
+	// Keep replies consistent with Zano's JSON-RPC 2.0 work notifications.
+	const char *version = is_zano && client->is_ethproxy ? "\"jsonrpc\":\"2.0\"," : "";
+	return socket_send(client->sock, "{%s\"id\":%s,\"result\":%s,\"error\":null}\n", version, buffer3, buffer);
 }
 
 int client_call(YAAMP_CLIENT *client, const char *method, const char *format, ...)

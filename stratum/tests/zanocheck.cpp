@@ -181,6 +181,51 @@ void test_work_and_submit()
 	YAAMP_SOCKET sock{};
 	sock.sock = sockets[0];
 	client->sock = &sock;
+	auto response = [&]() {
+		char wire[2048] = {};
+		int n = recv(sockets[1], wire, sizeof(wire) - 1, MSG_DONTWAIT);
+		check(n > 0, "protocol reply received");
+		return n > 0 ? parse(string(wire, n)) : nullptr;
+	};
+	client->id_int = 7;
+	client_send_result(client, "true");
+	json_value *reply = response();
+	check(reply && json_get_int(reply, "id") == 7 &&
+		string(json_get_string(reply, "jsonrpc") ?: "") == "2.0", "ethproxy numeric login reply has JSON-RPC version");
+	if (reply) json_value_free(reply);
+	client->id_str = "work-check";
+	zano_eth_get_work(client);
+	reply = response();
+	work = reply ? json_get_object(reply, "result") : nullptr;
+	check(reply && string(json_get_string(reply, "id") ?: "") == "work-check" &&
+		string(json_get_string(reply, "jsonrpc") ?: "") == "2.0" &&
+		work && work->type == json_array && work->u.array.length == 4 &&
+		string(work->u.array.values[2]->u.string.ptr) == "0x" + client->share_target.ToString() &&
+		client->jobid_sent == job->id, "getWork echoes string ID and records the supplied job");
+	if (reply) json_value_free(reply);
+	client->id_str = nullptr;
+	// A protocol probe must never authorize a session or allow proof submits.
+	g_list_client.Delete(client);
+	client->jobid_sent = 0;
+	client->is_ethproxy = false;
+	check(!zano_eth_get_work(client), "unauthenticated work probe closes instead of waiting for socket timeout");
+	reply = response();
+	check(reply && json_get_object(reply, "error") && client->jobid_sent == 0 &&
+		string(json_get_string(reply, "jsonrpc") ?: "") == "2.0" && !g_list_client.Find(client),
+		"getWork before login remains unauthorized");
+	if (reply) json_value_free(reply);
+	zano_eth_submit_work(client, nullptr);
+	reply = response();
+	check(reply && json_get_object(reply, "error") && client->submit_bad == 0,
+		"submit before login is rejected before proof processing");
+	if (reply) json_value_free(reply);
+	g_list_client.AddTail(client);
+	client->is_ethproxy = false;
+	client_send_result(client, "true");
+	reply = response();
+	check(reply && !json_get_string(reply, "jsonrpc"), "native Stratum reply retains its original envelope");
+	if (reply) json_value_free(reply);
+	client->is_ethproxy = true;
 	client->share_target = zano_diff_to_target(1);
 	client->difficulty_actual = 1;
 	g_stratum_speed_slot_secs = 10;
