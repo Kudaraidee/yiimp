@@ -614,7 +614,10 @@ static void client_do_submit(YAAMP_CLIENT *client, YAAMP_JOB *job, YAAMP_JOB_VAL
 				sleep(1);
 			}
 
-			if(!strcmp(coind->lastnotifyhash, block_hash)) {
+			// RandomScash has a SHA256d block ID distinct from its PoW
+			// commitment. A successful submitblock already verifies acceptance;
+			// persist the actual finder without depending on a daemon notifier.
+			if(is_randomscash || !strcmp(coind->lastnotifyhash, block_hash)) {
 				block_confirm(coind->id, block_hash);
 			}
 
