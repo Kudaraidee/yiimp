@@ -691,10 +691,15 @@ class AdminController extends BaseController
         Yii::$app->response->format = Response::FORMAT_JSON;
         try {
             $service = new \app\services\CentralPayoutService();
+            $automation = new \app\services\CentralPayoutAutomationService(Yii::$app->db, $service);
             $request = Yii::$app->request;
             $id = (int) $request->post('id', 0);
             $result = match ((string) $request->post('operation', '')) {
-                'overview' => $service->overview(),
+                'overview' => $service->overview() + ['automation'=>$automation->plan()],
+                'automation_plan' => $automation->plan(),
+                'automation_save' => $automation->save((string)$request->post('mode', 'off'),
+                    (string)$request->post('minimum_amount', ''), (int)$request->post('interval_seconds', 0),
+                    (int)$request->post('revision', -1), $request->post('confirm_automatic') === 'USDT', (int)Yii::$app->user->id),
                 'prepare' => $service->prepare((int) $request->post('account_id', 0)),
                 'submit' => $service->submit($id, (string) $request->post('hash', '')),
                 'pay' => $service->payWithKeystore($id, (string) $request->post('confirm_recipient', ''), (string) $request->post('confirm_amount', '')),

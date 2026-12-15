@@ -4,6 +4,7 @@
     if (!root) return;
     const el = id => document.getElementById('payout-' + id);
     let prepared = null, busy = false, entries = [], stopped = false;
+    let policyRevision = 0, policyDirty = false, policyLoaded = false;
     const keystoreMode = root.dataset.mode === 'keystore';
     let signerReady = !keystoreMode;
     const sender = root.dataset.sender.toLowerCase();
@@ -27,6 +28,10 @@
         el('prepare').disabled = value || !signerReady || entries.some(row => row.active_sender) || !el('account').value;
         el('connect').disabled = value;
         el('refresh').disabled = value;
+        el('sign').disabled = value || !prepared;
+        ['mode','minimum','interval','policy-save','plan'].forEach(id => {
+            el(id).disabled = value || !policyLoaded;
+        });
         root.querySelectorAll('[data-payout-action]').forEach(button => { button.disabled = value; });
     }
     async function run(task) {
@@ -51,9 +56,41 @@
     function cell(row, text, className = '') {
         const td = document.createElement('td'); td.textContent = text; td.className = className; row.append(td); return td;
     }
+    function renderAutomation(data) {
+        if (!data || !data.policy) return;
+        const policy = data.policy;
+        policyLoaded = true;
+        if (!policyDirty) {
+            policyRevision = policy.revision;
+            el('mode').value = policy.mode;
+            el('minimum').value = policy.minimum_amount;
+            el('interval').value = policy.interval_seconds / 60;
+        }
+        const checked = policy.last_checked_at ? new Date(policy.last_checked_at * 1000).toLocaleString() : 'Not checked yet';
+        const states = {disabled:'Off',idle:'Waiting for eligible balances',waiting_approval:'Waiting for approval',
+            waiting_manual:'Manual payout in progress',awaiting_confirmation:'Waiting for confirmation',
+            submitted:'Waiting for confirmation',signed:'Submission result unknown',review:'Needs review',blocked:'Paused'};
+        let status = (states[policy.last_state] || policy.last_state || 'Ready') + ' · ' + checked;
+        if (policy.last_message) status += '\n' + policy.last_message;
+        if (data.readiness && data.readiness.error) status += '\n' + data.readiness.error;
+        if (policyDirty && policy.revision !== policyRevision) status += '\nSettings changed in another session. Refresh before saving.';
+        el('automation-status').textContent = status;
+        el('queue').replaceChildren();
+        for (const account of data.eligible) {
+            const row = document.createElement('tr');
+            cell(row, '#' + account.id + ' · ' + account.username, 'payout-address');
+            cell(row, account.amount); cell(row, account.minimum);
+            cell(row, account.last_paid_at > 0 ? new Date(account.last_paid_at * 1000).toLocaleString() : 'Never');
+            el('queue').append(row);
+        }
+        if (!data.eligible.length) {
+            const row = document.createElement('tr'); const td = cell(row, 'No balances currently meet the payment rules');
+            td.colSpan = 4; el('queue').append(row);
+        }
+    }
     function review(intent) {
         prepared = intent;
-        el('details').textContent = '#' + intent.id + '\nFrom: ' + sender + '\nTo: ' + intent.recipient +
+        el('details').textContent = '#' + intent.id + '\nFrom: ' + (intent.sender || sender) + '\nTo: ' + intent.recipient +
             '\nAmount: ' + intent.amount + ' USDT (BEP-20)\nEstimated maximum network fee: ' + intent.estimated_fee_bnb + ' BNB';
         el('preview').hidden = false; el('sign').disabled = false;
         message(keystoreMode ? 'Review the recipient and amount before confirming payment from the server keystore.' :
@@ -61,6 +98,10 @@
     }
     function render(data) {
         entries = data.intents;
+        renderAutomation(data.automation);
+        if (prepared && !entries.some(row => String(row.id) === String(prepared.id) && ['prepared','signed'].includes(row.status))) {
+            prepared = null; el('preview').hidden = true;
+        }
         if (keystoreMode) {
             signerReady = data.signer && data.signer.mode === 'keystore' && data.signer.ready;
             el('connected').textContent = signerReady ? 'Server keystore configured · BSC 56' : (data.signer && data.signer.error) || 'Server keystore unavailable';
@@ -80,7 +121,7 @@
         el('history').replaceChildren();
         for (const item of entries) {
             const row = document.createElement('tr');
-            cell(row, '#' + item.id + ' · ' + item.status);
+            cell(row, '#' + item.id + ' · ' + item.status + ' · ' + (item.origin === 'automatic' ? 'automatic' : 'manual'));
             cell(row, item.recipient, 'payout-address'); cell(row, item.amount);
             const transaction = cell(row, '', 'payout-address');
             if (item.tx_hash) {
@@ -120,6 +161,22 @@
         setBusy(busy);
     }
     async function refresh() { render(await api('overview')); }
+    ['mode','minimum','interval'].forEach(id => el(id).addEventListener('input', () => { policyDirty = true; }));
+    el('policy-save').addEventListener('click', () => run(async () => {
+        const mode = el('mode').value, minimum = el('minimum').value.trim(), minutes = Number(el('interval').value);
+        if (!/^\d{1,16}(?:\.\d{1,8})?$/.test(minimum) || !Number.isInteger(minutes) || minutes < 1 || minutes > 10080) {
+            throw new Error('Enter a USDT amount with up to 8 decimal places and whole minutes from 1 to 10080.');
+        }
+        if (mode === 'automatic' && !window.confirm('Enable automatic USDT payments from the central wallet when the saved minimums and interval are met? Eligible prepared automatic entries can also be sent.')) return;
+        await api('automation_save', {mode,minimum_amount:minimum,interval_seconds:String(minutes * 60),
+            revision:String(policyRevision),confirm_automatic:mode === 'automatic' ? 'USDT' : ''});
+        policyDirty = false;
+        message('Payout settings saved.'); await refresh();
+    }));
+    el('plan').addEventListener('click', () => run(async () => {
+        renderAutomation(await api('automation_plan'));
+        message('Queue refreshed. No payout was prepared or sent.');
+    }));
     el('connect').addEventListener('click', () => run(async () => {
         if (!window.ethereum) throw new Error('Use an Ethereum-compatible browser wallet.');
         await window.ethereum.request({method:'eth_requestAccounts'});

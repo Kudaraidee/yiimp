@@ -1,7 +1,8 @@
 # NEB `nebhash` pool support
 
-This directory adds a `neb-pool/1` stratum listener for NEB v1.1.0 mainnet,
-including the combined-ticket upgrade at block 30420.
+This directory adds a `neb-pool/1` stratum listener for NEB mainnet,
+including the combined-ticket upgrade at block 30420 and node-supplied
+block targets for the NEB 1.2.0 upgrade at block 41940.
 
 ## Files
 
@@ -16,8 +17,8 @@ including the combined-ticket upgrade at block 30420.
 
 ## Runtime requirements
 
-- NEB node v1.1.0 or later with work service on `127.0.0.1:3441`
-  and JSON-RPC on `127.0.0.1:8432`.
+- NEB node v1.2.0 or later before block 41940, with work service on
+  `127.0.0.1:3441` and JSON-RPC on `127.0.0.1:8432`.
 - Pinned dataset `/home/codex/lrs-nodes/neb-node/neb-datasets.bin`
   (`NMDS||LE32(2)||NMD2 arch=1 N=13404||NMD2 arch=1 N=7089`). Slot is
   `height mod 2` before block 30420. From that height, every attempt covers
@@ -70,6 +71,26 @@ The same frame-driven activation works on testnet3 at block 200.
   the pool target is never harder than the node's `share_target`. `d=` pins
   the value, `sd=` only seeds it and leaves vardiff active, and `d=` wins if
   both are present. Invalid tokens are ignored.
+
+## Network upgrade at block 41940
+
+Update the node to [NEB 1.2.0](https://github.com/SilasEigen/neb/releases/tag/v1.2.0)
+before this height. Verify the signed `SHA256SUMS` and archive signature against
+the release key fingerprint `EBF3A9A037BCD12104642A30D7FC52419E25BBC4`, then stop
+the node, back up its binaries and data directory, replace the binary and restart.
+The existing mainnet dataset and configuration are retained.
+
+Late-block easing changes the job's block target and time window. The pool reads
+`target`, `share_target`, `time_window` and `expiry` from the node's work frame,
+forwards them to miners, and compares block candidates with that job's `target`.
+It does not derive the candidate threshold from `bits`. Existing miners that
+support the combined-ticket upgrade keep working; no miner update is required
+for block 41940.
+
+The new 63-character key-lock addresses are opt-in and require `neb-wallet`
+1.2.0 to pay them. This pool's stratum login validator currently accepts the
+existing 62-character addresses; new key-lock payout logins are not enabled by
+replacing the node binary alone.
 
 ## Smoke test
 

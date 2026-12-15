@@ -23,12 +23,13 @@ $db = new Connection(['dsn'=>$dsn,'username'=>getenv('CENTRAL_PAYOUT_TEST_USER')
 $db->open();
 if ($db->createCommand('SHOW TABLES')->queryColumn()) throw new RuntimeException('Test database must be empty');
 foreach ([
-    'CREATE TABLE coins (id INT PRIMARY KEY,symbol VARCHAR(16)) ENGINE=InnoDB',
+    'CREATE TABLE coins (id INT PRIMARY KEY,symbol VARCHAR(16),payout_min DOUBLE NULL) ENGINE=InnoDB',
     'CREATE TABLE accounts (id INT PRIMARY KEY,coinid INT,is_locked TINYINT DEFAULT 0,balance DOUBLE,username VARCHAR(128),payout_threshold DOUBLE NULL) ENGINE=InnoDB',
     'CREATE TABLE payouts (id INT AUTO_INCREMENT PRIMARY KEY,account_id INT,idcoin INT,time INT,amount DOUBLE,fee DOUBLE,tx VARCHAR(128),memoid VARCHAR(128),completed TINYINT) ENGINE=InnoDB',
     'CREATE TABLE settings (param VARCHAR(255) PRIMARY KEY,value TEXT) ENGINE=InnoDB',
     file_get_contents(dirname(__DIR__,2).'/sql/2026-12-04-central-wallet-payouts.sql'),
     file_get_contents(dirname(__DIR__,2).'/sql/2026-12-04-central-wallet-signing.sql'),
+    file_get_contents(dirname(__DIR__,2).'/sql/2026-12-15-central-wallet-automation.sql'),
 ] as $sql) $db->createCommand($sql)->execute();
 $sender='0xf44ebc5feaf6741d3bff256bfd44678db4500692';
 $recipient='0xee018ccd95c6ba79b4e50694eff1ea6ce576012f';

@@ -139,7 +139,7 @@ $renderWalletSwitch = function () use ($walletFormAction, $recents, $recentUsers
         <div class="wd-switch-body">
             <form action="<?= Html::encode($walletFormAction) ?>" method="get" class="wd-switch-form">
                 <input type="text" name="address" placeholder="Wallet address" autocomplete="off">
-                <button type="submit">Go</button>
+                <button type="submit">Search</button>
             </form>
             <?php if ($recents): ?>
                 <div class="wd-recent">

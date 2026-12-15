@@ -32,9 +32,18 @@ class CentralPayoutService
             WHERE c.symbol='USDT' AND a.is_locked=0 AND a.balance>=0.00000001 ORDER BY a.balance DESC LIMIT 200")->queryAll(),
             // Signed bytes remain server-side; only their hash is needed by the UI.
             'intents'=>$this->db->createCommand('SELECT id,account_id,sender,recipient,amount,nonce,estimated_fee_bnb,
-                tx_hash,status,active_sender,confirmations,error_message,signing_mode,created_at
+                tx_hash,status,active_sender,confirmations,error_message,signing_mode,origin,created_at
                 FROM central_wallet_payouts ORDER BY (active_sender IS NOT NULL) DESC,id DESC LIMIT 50')->queryAll(),
             'signer'=>$this->signer->status()];
+    }
+
+    /** Configuration/permission metadata only; never unlocks a wallet. */
+    public function readiness(): array
+    {
+        $result = ['signer'=>$this->signer->status(), 'sender'=>null, 'error'=>null];
+        try { $result['sender'] = $this->config(); }
+        catch (\RuntimeException $e) { $result['error'] = $e->getMessage(); }
+        return $result;
     }
 
     private function config(): string
@@ -73,8 +82,9 @@ class CentralPayoutService
         return $row;
     }
 
-    public function prepare(int $accountId): array
+    public function prepare(int $accountId, string $origin = 'manual'): array
     {
+        if (!in_array($origin, ['manual','automatic'], true)) throw new \InvalidArgumentException('Invalid payout origin');
         $this->requireTransactionalTables();
         $signer = $this->signer->status();
         if ($signer['mode'] === 'keystore' && !$signer['ready']) throw new \RuntimeException($signer['error']);
@@ -92,12 +102,13 @@ class CentralPayoutService
                 'recipient'=>strtolower($account['username']),'amount'=>$amount,'amount_atoms'=>$preview['amount_atoms'],
                 'nonce'=>$preview['nonce'],'transaction_json'=>json_encode($preview['transaction'], JSON_THROW_ON_ERROR),
                 'estimated_fee_bnb'=>$preview['estimated_fee_bnb'],'signing_mode'=>$signer['mode'],'status'=>'prepared','active_sender'=>$sender,
-                'active_account_id'=>$accountId,'created_at'=>time(),'updated_at'=>time(),
+                'active_account_id'=>$accountId,'origin'=>$origin,'created_at'=>time(),'updated_at'=>time(),
             ])->execute();
             $id = (int) $this->db->getLastInsertID();
             $tx->commit();
             if ($signer['mode'] === 'keystore') unset($preview['transaction']);
-            return ['id'=>$id,'recipient'=>strtolower($account['username']),'signing_mode'=>$signer['mode']] + $preview;
+            return ['id'=>$id,'account_id'=>$accountId,'sender'=>$sender,'status'=>'prepared','origin'=>$origin,
+                'recipient'=>strtolower($account['username']),'signing_mode'=>$signer['mode']] + $preview;
         } catch (\Throwable $e) {
             $tx->rollBack();
             if ($e instanceof \yii\db\IntegrityException) throw new \RuntimeException('An active payout already reserves this wallet or account');
@@ -138,8 +149,25 @@ class CentralPayoutService
         return $this->reconcile($id);
     }
 
-    /** Called only by the administrator's explicit POST confirmation; never by a timer. */
+    /** Exact-intent confirmation; automation must additionally enforce its saved policy. */
     public function payWithKeystore(int $id, string $confirmedRecipient, string $confirmedAmount): array
+    {
+        return $this->payKeystore($id, $confirmedRecipient, $confirmedAmount, false);
+    }
+
+    public function payAutomatically(int $id): array
+    {
+        $row = $this->intent($id);
+        if ($row['origin'] !== 'automatic') throw new \RuntimeException('Automatic sending cannot take over a manual payout');
+        return $this->payKeystore($id, $row['recipient'], $row['amount'], true);
+    }
+
+    private function automaticMode(bool $lock = false): bool
+    {
+        return $this->db->createCommand('SELECT mode FROM central_wallet_automation WHERE id=1' . ($lock ? ' FOR UPDATE' : ''))->queryScalar() === 'automatic';
+    }
+
+    private function payKeystore(int $id, string $confirmedRecipient, string $confirmedAmount, bool $automatic): array
     {
         $this->requireTransactionalTables();
         $status = $this->signer->status();
@@ -155,6 +183,7 @@ class CentralPayoutService
                 $tx->commit(); return $this->publicRow($row);
             }
             if (!in_array($row['status'], ['prepared','signed'], true)) throw new \RuntimeException('This payout is not ready for server signing or submission');
+            if ($automatic && (!$this->automaticMode() || $row['origin'] !== 'automatic')) throw new \RuntimeException('Automatic sending is off');
             if ($this->config() !== $row['sender']) throw new \RuntimeException('The configured central wallet changed');
             if ($row['status'] === 'prepared') {
                 if ($row['tx_hash'] || $row['raw_transaction']) throw new \RuntimeException('This entry already has signed transaction data; review its status');
@@ -164,6 +193,16 @@ class CentralPayoutService
                 $fresh = $this->rpc->preview($row['sender'],$row['recipient'],$row['amount']);
                 if ($fresh['nonce'] !== $row['nonce']) throw new \RuntimeException('Wallet nonce changed; cancel the unsigned entry and prepare again');
                 if (bccomp($fresh['estimated_fee_bnb'],$row['estimated_fee_bnb'],18) > 0) throw new \RuntimeException('Network fee increased. Cancel the unsigned entry and prepare again to review the new fee');
+                if ($automatic) {
+                    // Locking reads see policy changes even when RPC preflight was slow.
+                    if (!$this->automaticMode(true)) throw new \RuntimeException('Automatic sending is off');
+                    $eligible = $this->db->createCommand('SELECT P.id FROM central_wallet_automation P JOIN coins C ON C.id=:coin
+                        WHERE P.id=1 AND CAST(:amount AS DECIMAL(28,8))>=GREATEST(COALESCE(P.minimum_amount,:default),
+                        :personal,COALESCE(C.payout_min,0)) FOR UPDATE', [':coin'=>$row['coin_id'],':amount'=>$row['amount'],
+                        ':default'=>defined('YIIMP_PAYMENTS_MINI') ? (string)YIIMP_PAYMENTS_MINI : '0.001',
+                        ':personal'=>(string)($account['payout_threshold'] ?? '0')])->queryScalar();
+                    if (!$eligible) throw new \RuntimeException('The prepared payout no longer meets the current minimum');
+                }
                 $signed = $this->signer->sign($row,$fresh['transaction']);
                 $this->update($id,['status'=>'signed','raw_transaction'=>$signed['raw_transaction'],'tx_hash'=>$signed['tx_hash'],
                     'transaction_json'=>json_encode($fresh['transaction'],JSON_THROW_ON_ERROR),'error_message'=>null]);
@@ -172,6 +211,10 @@ class CentralPayoutService
             $tx->commit(); // Both bytes and hash MUST be durable before the first RPC write.
         } catch (\Throwable $e) { $tx->rollBack(); throw $e; }
 
+        if ($automatic && !$this->automaticMode()) {
+            $this->update($id, ['error_message'=>'Automatic sending was switched off. Saved transaction retained for review; no new submission was started.']);
+            return $this->publicRow($this->intent($id));
+        }
         try {
             // Repeated confirmations can only resend these same signed bytes/hash.
             $this->db->createCommand()->update('central_wallet_payouts',['broadcast_at'=>time(),'updated_at'=>time()],['id'=>$id,'status'=>'signed'])->execute();
@@ -241,6 +284,6 @@ class CentralPayoutService
 
     private function publicRow(array $row): array
     {
-        return array_intersect_key($row, array_flip(['id','status','tx_hash','amount','recipient','confirmations','error_message','payout_id','signing_mode']));
+        return array_intersect_key($row, array_flip(['id','status','tx_hash','amount','sender','recipient','confirmations','error_message','payout_id','signing_mode','origin']));
     }
 }

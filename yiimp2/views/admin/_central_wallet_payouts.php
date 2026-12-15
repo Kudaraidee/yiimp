@@ -1,7 +1,7 @@
 <?php
 use yii\helpers\Html;
 use yii\web\JqueryAsset;
-$this->registerJsFile('/js/central-wallet.js?v=20261204-keystore1', ['depends'=>[JqueryAsset::class]]);
+$this->registerJsFile('/js/central-wallet.js?v=20261215-automation1', ['depends'=>[JqueryAsset::class]]);
 $keystoreMode = (new \app\components\rpc\CentralKeystoreSigner())->mode() === 'keystore';
 ?>
 <style>
@@ -15,12 +15,46 @@ $keystoreMode = (new \app\components\rpc\CentralKeystoreSigner())->mode() === 'k
 #central-payouts .payout-address { font-family:monospace; font-size:12px; }
 #central-payouts .payout-message { margin:12px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 #central-payouts #payout-preview { padding:12px; border:1px solid #94a3b8; margin:12px 0; }
+#central-payouts .payout-policy { padding:14px; background:#f8fafc; border:1px solid #d8e2ef; border-radius:6px; margin-bottom:20px; }
+#central-payouts .payout-policy label { display:inline-flex; flex-direction:column; max-width:100%; margin:4px 12px 4px 0; font-size:13px; }
+#central-payouts .payout-policy input,#central-payouts .payout-policy select { box-sizing:border-box; max-width:100%; margin:4px 0; }
+#central-payouts h3 { font-size:16px; margin:12px 0; }
+#central-payouts .payout-small { font-size:12px; color:#64748b; }
 </style>
 <section id="central-payouts" data-sender="<?= Html::encode(strtolower($wallet['address'])) ?>"
  data-mode="<?= $keystoreMode ? 'keystore' : 'browser' ?>"
  data-csrf-param="<?= Html::encode(Yii::$app->request->csrfParam) ?>"
  data-csrf-token="<?= Html::encode(Yii::$app->request->getCsrfToken()) ?>">
     <h2>Pay miners · USDT BEP-20</h2>
+    <div class="payout-policy">
+        <h3>Automatic payouts</h3>
+        <label>Mode
+            <select id="payout-mode" disabled>
+                <option value="off">Off · manual payouts only</option>
+                <option value="prepare">Prepare for administrator approval</option>
+                <option value="automatic">Send automatically</option>
+            </select>
+        </label>
+        <label>Minimum USDT
+            <input id="payout-minimum" type="text" inputmode="decimal" autocomplete="off" disabled>
+        </label>
+        <label>Minimum minutes between payments to each miner
+            <input id="payout-interval" type="number" min="1" max="10080" step="1" disabled>
+        </label>
+        <button type="button" id="payout-policy-save" disabled>Save payout settings</button>
+        <button type="button" id="payout-plan" disabled>Preview queue</button>
+        <p id="payout-automation-status" class="payout-message" role="status">Loading payout settings…</p>
+        <p class="payout-small">The queue is checked every minute. Miner and coin minimums still apply.
+            Prepared entries reserve the wallet until approved or cancelled. Switching off stops new automatic payments;
+            transactions already sent continue to confirmation.</p>
+        <h3>Eligible queue</h3>
+        <p class="payout-small">Next eligible miners, up to 200. A single payout is processed at a time.</p>
+        <table><thead><tr><th>Miner</th><th>Available USDT</th><th>Minimum USDT</th><th>Last paid</th></tr></thead>
+            <tbody id="payout-queue"></tbody></table>
+    </div>
+    <h3>Manual payout</h3>
+    <p class="payout-small">Manual payouts remain available in every mode. Review the full available balance before confirming;
+        automatic minimums and intervals do not prevent a manual payment.</p>
     <?php if ($keystoreMode): ?>
     <p>Select a miner, review the recipient and amount, then choose <b>Confirm and pay</b>.
         The server signs using the existing encrypted keystore. No browser wallet is required.
@@ -46,7 +80,7 @@ $keystoreMode = (new \app\components\rpc\CentralKeystoreSigner())->mode() === 'k
         <button type="button" id="payout-sign"><?= $keystoreMode ? 'Confirm and pay' : 'Confirm in wallet' ?></button>
     </div>
     <table>
-        <thead><tr><th>ID / status</th><th>Recipient</th><th>USDT</th><th>Transaction / confirmations</th><th>Actions</th></tr></thead>
+        <thead><tr><th>ID / status / source</th><th>Recipient</th><th>USDT</th><th>Transaction / confirmations</th><th>Actions</th></tr></thead>
         <tbody id="payout-history"></tbody>
     </table>
     <?php if ($keystoreMode): ?>
