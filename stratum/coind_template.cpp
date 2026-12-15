@@ -277,6 +277,14 @@ static void decred_fix_template(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ, j
 
 YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 {
+	// An empty P2PKH payload produces a malformed coinbase. Do not issue
+	// EmberPow work until the node-owned reward address has been resolved.
+	if (is_emberpow && (!coind->wallet[0] || strlen(coind->script_pubkey) != 40 ||
+		!ishexa(coind->script_pubkey, 40))) {
+		coind_error(coind, "NEMB pool reward address is not configured");
+		return NULL;
+	}
+
 	// Ethereum and NEB nodes have no getblocktemplate: work comes from
 	// eth_getWork / the NEB work service, with the beneficiary set on the node.
 	if (is_eth || is_nebhash || is_zano)
@@ -653,6 +661,13 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 	// to fix:  filtered_txs can not be used with segwit coins as filtering txs from template corrupts
 	//			the witness hash tree in given witness commitment by gbt
 	templ->has_segwit_txs |= coind->p2wpkh;
+	const char *default_commitment = json_get_string(json_result, "default_witness_commitment");
+	if (default_commitment && strlen(default_commitment) > 0) {
+		// Segwit is active (GBT provides commitment). Include the commitment
+		// and serialize the coinbase as witness even when the template has no
+		// segwit txs (e.g. empty-mempool blocks).
+		templ->has_segwit_txs = true;
+	}
 	if(templ->has_segwit_txs) {
 		// * We compute the witness hash (which is the hash including witnesses) of all the block's transactions, except the
 		//   coinbase (where 0x0000....0000 is used instead).
@@ -675,9 +690,8 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 		sprintf(coind->commitment, "6a%02x%s%s", clen/2, coind->witness_magic, witness);
 		*/
 		// default commitment is already computed correctly
-		const char *commitment = json_get_string(json_result, "default_witness_commitment");
-		if (commitment) {
-			STRSET(coind->commitment, commitment);
+		if (default_commitment) {
+			STRSET(coind->commitment, default_commitment);
 		} else if (is_emberpow) {
 			coind_error(coind, "getblocktemplate witness commitment");
 			json_value_free(json);
