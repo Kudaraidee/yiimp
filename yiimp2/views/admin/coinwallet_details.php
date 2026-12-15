@@ -895,7 +895,7 @@ if ($isLegacy) {
        . '<span class="cwd-sub">' . Html::encode($txSub) . '</span></span>'
        . '<span class="mc-badge">' . count($txs_array) . ' entries</span></div>';
     echo '<div id="transactions" class="cwd-scroll"><table class="dataGrid cwd-table"><thead><tr>';
-    foreach (['Time', 'Category', 'Amount', 'Height', 'Difficulty', 'Confirm', 'Address', 'Tx'] as $h)
+    foreach (['Time', 'Category', 'Amount', 'Height', 'Difficulty', 'Confirm', 'Address', 'Tx', 'Block'] as $h)
         echo '<th>' . $h . '</th>';
     echo '</tr></thead><tbody>';
 } elseif (!$isTailwind) {
@@ -905,7 +905,7 @@ if ($isLegacy) {
     echo '</div>';
     echo '<div class="card-body p-0"><div class="overflow-auto" style="max-height:380px;">';
     echo '<table class="table table-sm table-bordered mb-0"><thead class="table-light sticky-top"><tr>';
-    foreach (['Time', 'Category', 'Amount', 'Height', 'Diff.', 'Confs', 'Address', 'Tx'] as $h)
+    foreach (['Time', 'Category', 'Amount', 'Height', 'Diff.', 'Confs', 'Address', 'Tx', 'Block'] as $h)
         echo '<th class="small">' . $h . '</th>';
     echo '</tr></thead><tbody>';
 } else {
@@ -918,7 +918,7 @@ if ($isLegacy) {
     echo '<div class="overflow-auto" style="max-height:420px;">';
     echo '<table class="w-full text-xs"><thead>';
     echo '<tr class="bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 font-semibold uppercase tracking-wider sticky top-0">';
-    foreach (['Time', 'Category', 'Amount', 'Height', 'Diff', 'Confs', 'Address', 'Tx'] as $h)
+    foreach (['Time', 'Category', 'Amount', 'Height', 'Diff', 'Confs', 'Address', 'Tx', 'Block'] as $h)
         echo '<th class="px-3 py-2.5 text-left whitespace-nowrap">' . Html::encode($h) . '</th>';
     echo '</tr></thead><tbody class="divide-y divide-gray-100 dark:divide-gray-700/50">';
 }
@@ -939,9 +939,9 @@ foreach ($txs_array as $tx) {
 
     if (!isset($tx['time'])) {
         $dbg = json_encode($tx);
-        if ($isLegacy) echo '<tr class="ssrow"><td colspan="8">' . Html::encode($dbg) . '</td></tr>';
-        elseif (!$isTailwind) echo '<tr><td colspan="8" class="small text-muted">' . Html::encode($dbg) . '</td></tr>';
-        else echo '<tr><td colspan="8" class="px-3 py-2 text-xs text-gray-400 font-mono">' . Html::encode($dbg) . '</td></tr>';
+        if ($isLegacy) echo '<tr class="ssrow"><td colspan="9">' . Html::encode($dbg) . '</td></tr>';
+        elseif (!$isTailwind) echo '<tr><td colspan="9" class="small text-muted">' . Html::encode($dbg) . '</td></tr>';
+        else echo '<tr><td colspan="9" class="px-3 py-2 text-xs text-gray-400 font-mono">' . Html::encode($dbg) . '</td></tr>';
         continue;
     }
 
@@ -961,10 +961,23 @@ foreach ($txs_array as $tx) {
     }
 
     $txCell = '';
-    if (isset($tx['txid']) && (!empty($block) || $isNeb)) {
+    if (isset($tx['txid']) && !empty($tx['txid'])) {
         $txid  = $tx['txid'];
         $label = substr($txid, 0, 7);
         $txCell = $coin->createExplorerLink($label, ['txid' => $txid], ['target' => '_blank']);
+    }
+
+    $blockCell = '';
+    if (!empty($block)) {
+        $blockHeight = (string) $conv->arraySafeVal($block, 'height', '');
+        $blockHash   = (string) $conv->arraySafeVal($block, 'hash', '');
+        if ($blockHeight !== '' && $blockHash !== '') {
+            $blockCell = $coin->createExplorerLink('#' . $blockHeight, ['hash' => $blockHash], ['target' => '_blank']);
+        } elseif ($blockHeight !== '') {
+            $blockCell = Html::encode($blockHeight);
+        }
+    } elseif (!empty($tx['height'])) {
+        $blockCell = Html::encode((string) $tx['height']);
     }
 
     if ($block) {
@@ -995,6 +1008,7 @@ foreach ($txs_array as $tx) {
         echo '<td>' . $confsCell . '</td>';
         echo '<td width="280">' . $addrCell . '</td>';
         echo '<td>' . $txCell . '</td>';
+        echo '<td>' . $blockCell . '</td>';
         echo '</tr>';
     } elseif (!$isTailwind) {
         echo "<tr class='{$rowCls}'>";
@@ -1006,6 +1020,7 @@ foreach ($txs_array as $tx) {
         echo '<td class="small text-end tabular-nums">' . $confsCell . '</td>';
         echo '<td class="small" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' . $addrCell . '</td>';
         echo '<td class="small font-monospace">' . $txCell . '</td>';
+        echo '<td class="small font-monospace tabular-nums text-gray-500 dark:text-gray-400">' . $blockCell . '</td>';
         echo '</tr>';
     } else {
         echo "<tr class='{$rowCls} transition-colors'>";
@@ -1017,6 +1032,7 @@ foreach ($txs_array as $tx) {
         echo '<td class="px-3 py-1.5 text-right tabular-nums text-gray-500 dark:text-gray-400">' . $confsCell . '</td>';
         echo '<td class="px-3 py-1.5 font-mono max-w-xs overflow-hidden whitespace-nowrap text-ellipsis text-gray-600 dark:text-gray-300">' . $addrCell . '</td>';
         echo '<td class="px-3 py-1.5 font-mono">' . $txCell . '</td>';
+        echo '<td class="px-3 py-1.5 font-mono tabular-nums text-gray-500 dark:text-gray-400 whitespace-nowrap">' . $blockCell . '</td>';
         echo '</tr>';
     }
 
