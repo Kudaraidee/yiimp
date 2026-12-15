@@ -14,6 +14,7 @@ define('YIIMP_CENTRAL_PASSWORD_FILE',$fixture.'/password');
 define('YIIMP_CENTRAL_SIGNER_BIN',$binary);
 require dirname(__DIR__).'/components/rpc/BscWalletReader.php';
 require dirname(__DIR__).'/components/rpc/BscPayoutRpc.php';
+require dirname(__DIR__).'/components/rpc/BscBatchPayoutRpc.php';
 require dirname(__DIR__).'/components/rpc/CentralKeystoreSigner.php';
 require dirname(__DIR__).'/components/rpc/BscTransactionBroadcaster.php';
 use app\components\rpc\BscPayoutRpc;
@@ -52,4 +53,18 @@ $mode='wrong-chain';$before=$writes;adapterThrows(fn()=>$broadcaster->send($raw,
 foreach(['offline','rejected','wrong-id','wrong-hash'] as $mode)adapterThrows(fn()=>$broadcaster->send($raw,$hash));
 $mode='known';adapterCheck($broadcaster->send($raw,$hash)===$hash,'Already-known transaction keeps the same hash');
 adapterThrows(fn()=>$broadcaster->send('malformed',$hash));
+$items=[];
+for($i=1;$i<=50;++$i) $items[]=['account_id'=>$i,'coin_id'=>1,
+    'recipient'=>'0x'.str_pad(dechex($i+100),40,'0',STR_PAD_LEFT),'amount'=>'0.00000001'];
+$batchRpc=app\components\rpc\BscBatchPayoutRpc::class;
+$batch=['payout_kind'=>'batch','sender'=>$address,'recipient'=>'0x'.str_repeat('a',40),'nonce'=>'0',
+    'batch_reference'=>'0x'.str_repeat('1',64),'manifest_sha256'=>$batchRpc::manifest($items),
+    'batch_code_sha256'=>hash('sha256',hex2bin(substr($batchRpc::expectedCode($address),2)))];
+$batchTx=$transaction;$batchTx['to']=$batch['recipient'];
+$batchTx['data']=$batchRpc::batchData($batch['batch_reference'],$items);$batchTx['gas']='0x1e8480';
+$batchSigned=$signer->signBatch($batch,$batchTx,$items);
+adapterCheck(strlen($batchSigned['raw_transaction'])>6500 && strlen($batchSigned['raw_transaction'])<=8194,
+    'Actual helper signs all 50 recipients using the public test key');
+adapterCheck(preg_match('/^0x[0-9a-f]{64}$/D',$batchSigned['tx_hash'])===1,'Batch helper returns one hash');
+adapterThrows(fn()=>$broadcaster->send($batchSigned['raw_transaction'],$batchSigned['tx_hash']));
 echo "OK: {$checks} offline signer adapter and mocked submission checks\n";

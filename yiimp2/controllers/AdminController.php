@@ -691,20 +691,27 @@ class AdminController extends BaseController
         Yii::$app->response->format = Response::FORMAT_JSON;
         try {
             $service = new \app\services\CentralPayoutService();
-            $automation = new \app\services\CentralPayoutAutomationService(Yii::$app->db, $service);
+            $batches = new \app\services\CentralBatchPayoutService();
+            $automation = new \app\services\CentralPayoutAutomationService(Yii::$app->db, $service, $batches);
             $request = Yii::$app->request;
             $id = (int) $request->post('id', 0);
             $result = match ((string) $request->post('operation', '')) {
-                'overview' => $service->overview() + ['automation'=>$automation->plan()],
+                'overview' => $batches->enrichOverview($service->overview()) + ['automation'=>$automation->plan()],
                 'automation_plan' => $automation->plan(),
                 'automation_save' => $automation->save((string)$request->post('mode', 'off'),
                     (string)$request->post('minimum_amount', ''), (int)$request->post('interval_seconds', 0),
                     (int)$request->post('revision', -1), $request->post('confirm_automatic') === 'USDT', (int)Yii::$app->user->id),
                 'prepare' => $service->prepare((int) $request->post('account_id', 0)),
-                'submit' => $service->submit($id, (string) $request->post('hash', '')),
-                'pay' => $service->payWithKeystore($id, (string) $request->post('confirm_recipient', ''), (string) $request->post('confirm_amount', '')),
-                'check' => $service->reconcile($id),
-                'cancel' => $service->cancel($id, $request->post('never_sent') === '1'),
+                'prepare_batch' => $batches->prepare(json_decode((string)$request->post('account_ids', '[]'), true, 64, JSON_THROW_ON_ERROR)),
+                'batch_save' => $batches->configure($request->post('batch_enabled') === '1', (int)$request->post('batch_size', 20),
+                    (string)$request->post('batch_contract', ''), (int)$request->post('revision', -1),
+                    $request->post('confirm_batch') === 'USDT', (int)Yii::$app->user->id),
+                'submit' => $batches->isBatch($id) ? $batches->submit($id, (string)$request->post('hash', '')) : $service->submit($id, (string) $request->post('hash', '')),
+                'pay' => $batches->isBatch($id) ? $batches->pay($id, (string)$request->post('confirm_recipient', ''),
+                    (string)$request->post('confirm_amount', ''), (string)$request->post('confirm_batch_digest', ''))
+                    : $service->payWithKeystore($id, (string) $request->post('confirm_recipient', ''), (string) $request->post('confirm_amount', '')),
+                'check' => $batches->isBatch($id) ? $batches->reconcile($id) : $service->reconcile($id),
+                'cancel' => $batches->isBatch($id) ? $batches->cancel($id, $request->post('never_sent') === '1') : $service->cancel($id, $request->post('never_sent') === '1'),
                 default => throw new \InvalidArgumentException('Unknown operation'),
             };
             return ['ok'=>true, 'result'=>$result];

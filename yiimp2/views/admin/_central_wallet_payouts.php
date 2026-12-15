@@ -1,7 +1,7 @@
 <?php
 use yii\helpers\Html;
 use yii\web\JqueryAsset;
-$this->registerJsFile('/js/central-wallet.js?v=20261215-automation1', ['depends'=>[JqueryAsset::class]]);
+$this->registerJsFile('/js/central-wallet.js?v=20261215-batch1', ['depends'=>[JqueryAsset::class]]);
 $keystoreMode = (new \app\components\rpc\CentralKeystoreSigner())->mode() === 'keystore';
 ?>
 <style>
@@ -20,6 +20,8 @@ $keystoreMode = (new \app\components\rpc\CentralKeystoreSigner())->mode() === 'k
 #central-payouts .payout-policy input,#central-payouts .payout-policy select { box-sizing:border-box; max-width:100%; margin:4px 0; }
 #central-payouts h3 { font-size:16px; margin:12px 0; }
 #central-payouts .payout-small { font-size:12px; color:#64748b; }
+#central-payouts #payout-batch-accounts { display:block; width:100%; max-width:100%; min-height:110px; }
+#central-payouts #payout-preview { max-height:480px; overflow:auto; }
 </style>
 <section id="central-payouts" data-sender="<?= Html::encode(strtolower($wallet['address'])) ?>"
  data-mode="<?= $keystoreMode ? 'keystore' : 'browser' ?>"
@@ -47,6 +49,19 @@ $keystoreMode = (new \app\components\rpc\CentralKeystoreSigner())->mode() === 'k
         <p class="payout-small">The queue is checked every minute. Miner and coin minimums still apply.
             Prepared entries reserve the wallet until approved or cancelled. Switching off stops new automatic payments;
             transactions already sent continue to confirmation.</p>
+        <h3>Group payments · one transaction</h3>
+        <label><span><input id="payout-batch-enabled" type="checkbox" disabled> Group automatic payments</span></label>
+        <label>Maximum wallets per automatic transaction
+            <input id="payout-batch-size" type="number" min="2" max="50" step="1" value="20" disabled>
+        </label>
+        <label>Verified pool batch contract
+            <input id="payout-batch-contract" type="text" placeholder="0x…" autocomplete="off" disabled>
+        </label>
+        <button type="button" id="payout-batch-save" disabled>Save batch settings</button>
+        <p id="payout-batch-status" class="payout-message" role="status">Checking batch support…</p>
+        <p class="payout-small">The pool contract requires one-time deployment and a separately approved USDT allowance.
+            Each payment batch then uses one transaction and one network fee. With only one eligible miner,
+            the regular single payment is used. All recipients must be verified before any batch balance is deducted.</p>
         <h3>Eligible queue</h3>
         <p class="payout-small">Next eligible miners, up to 200. A single payout is processed at a time.</p>
         <table><thead><tr><th>Miner</th><th>Available USDT</th><th>Minimum USDT</th><th>Last paid</th></tr></thead>
@@ -73,6 +88,13 @@ $keystoreMode = (new \app\components\rpc\CentralKeystoreSigner())->mode() === 'k
         <select id="payout-account" disabled><option>Loading accounts…</option></select>
         <button type="button" id="payout-prepare" disabled>Prepare payout</button>
         <button type="button" id="payout-refresh">Refresh payouts</button>
+    </div>
+    <div>
+        <h3>Manual group payment</h3>
+        <label for="payout-batch-accounts">Select 2–50 miners · their full available balances</label>
+        <select id="payout-batch-accounts" multiple size="5" disabled></select>
+        <button type="button" id="payout-batch-select" disabled>Select up to 50 miners</button>
+        <button type="button" id="payout-batch-prepare" disabled>Review group payment</button>
     </div>
     <p id="payout-message" class="payout-message" role="status"></p>
     <div id="payout-preview" hidden>

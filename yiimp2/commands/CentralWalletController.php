@@ -4,6 +4,7 @@ namespace app\commands;
 use app\services\CentralWalletService;
 use app\services\CentralPayoutService;
 use app\services\CentralPayoutAutomationService;
+use app\services\CentralBatchPayoutService;
 use Yii;
 use yii\console\Controller;
 use yii\console\ExitCode;
@@ -44,10 +45,11 @@ class CentralWalletController extends Controller
     {
         $ids = Yii::$app->db->createCommand("SELECT id FROM central_wallet_payouts WHERE status IN ('signed','submitted') ORDER BY id LIMIT 25")->queryColumn();
         $service = new CentralPayoutService();
+        $batches = new CentralBatchPayoutService();
         $failed = false;
         foreach ($ids as $id) {
             try {
-                $row = $service->reconcile((int)$id);
+                $row = $batches->isBatch((int)$id) ? $batches->reconcile((int)$id) : $service->reconcile((int)$id);
                 $this->stdout('#' . $row['id'] . ': ' . $row['status'] . ' (' . $row['confirmations'] . "/12)\n");
             } catch (\Throwable $e) {
                 $failed = true;

@@ -1,0 +1,12 @@
+[Unit]
+Description=Check the central USDT payout queue every minute
+PartOf=yiimp.target
+
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=60
+AccuracySec=5
+Unit=yiimp-central-payout.service
+
+[Install]
+WantedBy=yiimp.target

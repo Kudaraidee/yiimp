@@ -95,6 +95,11 @@ class CentralPayoutService
         $tx = $this->db->beginTransaction();
         try {
             $locked = $this->account($accountId, true);
+            // Optional batch reservation guard. Older installations without the
+            // batch table keep their existing single-payout workflow unchanged.
+            if ($this->db->schema->getTableSchema('central_wallet_account_reservations') !== null &&
+                $this->db->createCommand('SELECT intent_id FROM central_wallet_account_reservations WHERE account_id=:id FOR UPDATE',
+                    [':id'=>$accountId])->queryScalar()) throw new \RuntimeException('This account is reserved by an unfinished batch payout');
             if ($sender !== $this->config() || strtolower($locked['username']) !== strtolower($account['username']) ||
                 bccomp($locked['payable'], $amount, 8) < 0) throw new \RuntimeException('Account or wallet changed; prepare again');
             $this->db->createCommand()->insert('central_wallet_payouts', [

@@ -31,6 +31,21 @@ class BscTransactionBroadcaster
         return $response;
     }
 
+    /** Explicit larger envelope for the bounded batch ABI; single sends keep their original limit. */
+    public function sendBatch(string $raw, string $expectedHash): string
+    {
+        if (strlen($raw)<202 || strlen($raw)>8194 || strlen($raw)%2!==0 || !preg_match('/^0x[0-9a-f]+$/D',$raw) || !preg_match('/^0x[0-9a-f]{64}$/D',$expectedHash)) throw new \InvalidArgumentException('Invalid signed batch transaction');
+        $chain=$this->request('eth_chainId',[]);
+        if (!empty($chain['error']) || BscWalletReader::units($chain['result']??'',0)!=='56') throw new \RuntimeException('RPC chain is not BNB Smart Chain');
+        $response=$this->request('eth_sendRawTransaction',[$raw]);
+        if (!empty($response['error'])) {
+            if (stripos((string)($response['error']['message']??''),'already known')!==false) return $expectedHash;
+            throw new \RuntimeException('Batch submission result is unknown. Verify the saved hash before retrying');
+        }
+        if (strtolower($response['result']??'')!==$expectedHash) throw new \RuntimeException('BSC returned a different batch transaction hash');
+        return $expectedHash;
+    }
+
     public function send(string $raw, string $expectedHash): string
     {
         if (!preg_match('/^0x(?:[0-9a-f]{2}){100,1024}$/D',$raw) || !preg_match('/^0x[0-9a-f]{64}$/D',$expectedHash)) throw new \InvalidArgumentException('Invalid signed transaction');

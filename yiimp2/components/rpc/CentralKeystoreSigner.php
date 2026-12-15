@@ -63,6 +63,34 @@ class CentralKeystoreSigner
         return ['raw_transaction'=>$signed['raw_transaction'],'tx_hash'=>$signed['tx_hash']];
     }
 
+    /** Batch-only signing path; the existing single-transfer allowlist is unchanged. */
+    public function signBatch(array $intent, array $transaction, array $items): array
+    {
+        $status=$this->status();
+        if ($status['mode']!=='keystore' || !$status['ready']) throw new \RuntimeException($status['error'] ?? 'Server keystore signing is disabled');
+        $items=BscBatchPayoutRpc::items($items);
+        if (($intent['payout_kind']??'')!=='batch' || BscBatchPayoutRpc::manifest($items)!==$intent['manifest_sha256'] ||
+            hash('sha256',hex2bin(substr(BscBatchPayoutRpc::expectedCode($intent['sender']),2)))!==$intent['batch_code_sha256'] ||
+            strtolower($transaction['from']??'')!==strtolower($intent['sender']) ||
+            strtolower($transaction['to']??'')!==strtolower($intent['recipient']) ||
+            BscPayoutRpc::units($transaction['chainId']??'',0)!=='56' || BscPayoutRpc::units($transaction['value']??'',0)!=='0' ||
+            BscPayoutRpc::units($transaction['nonce']??'',0)!==(string)$intent['nonce'] ||
+            strtolower($transaction['data']??'')!==BscBatchPayoutRpc::batchData($intent['batch_reference'],$items)) {
+            throw new \RuntimeException('Unsigned transaction does not match every reserved batch recipient');
+        }
+        [$store,$password,$binary]=$this->paths();
+        $output=$this->execute([$binary,'--keystore',$store,'--password-file',$password,'--expected-address',$intent['sender'],
+            '--to',$intent['recipient'],'--value-wei','0','--nonce',(string)$intent['nonce'],
+            '--gas-price',BscPayoutRpc::units($transaction['gasPrice'],0),'--gas-limit',BscPayoutRpc::units($transaction['gas'],0),
+            '--chain-id','56','--data',$transaction['data'],'--json']);
+        try {$signed=json_decode($output,true,16,JSON_THROW_ON_ERROR);} catch (\Throwable $e) {throw new \RuntimeException('Invalid batch signing result');}
+        $raw=is_array($signed)?($signed['raw_transaction']??''):'';
+        if (!is_array($signed) || strtolower($signed['address']??'')!==strtolower($intent['sender']) ||
+            !is_string($raw) || strlen($raw)<202 || strlen($raw)>8194 || strlen($raw)%2!==0 || !preg_match('/^0x[0-9a-f]+$/D',$raw) ||
+            !preg_match('/^0x[0-9a-f]{64}$/D',$signed['tx_hash']??'')) throw new \RuntimeException('Invalid signed batch transaction');
+        return ['raw_transaction'=>$signed['raw_transaction'],'tx_hash'=>$signed['tx_hash']];
+    }
+
     protected function execute(array $command): string
     {
         $process = proc_open($command, [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']], $pipes, null, null, ['bypass_shell'=>true]);
