@@ -425,7 +425,7 @@ $tab_settings =
     CUFHtml::openActiveCtrlHolder($coin, 'installed').
     CUFHtml::activeLabelEx($coin, 'installed').
     CUFHtml::activeCheckBox($coin, 'installed', ['label' => '']).
-    '<p class="formHint2">Required to be visible in the Wallets board</p>'.
+    '<p class="formHint2">Enable background updates of network difficulty, block height and wallet status</p>'.
     CUFHtml::closeCtrlHolder().
 
     CUFHtml::openActiveCtrlHolder($coin, 'no_explorer').
@@ -959,7 +959,7 @@ if (!$isTailwind): ?>
 <?= $cb('enable',      '') ?>
 <?= $cb('auto_ready',  'Allowed to mine') ?>
 <?= $cb('visible',     'Visibility for the public') ?>
-<?= $cb('installed',   'Required to be visible in the Wallets board') ?>
+<?= $cb('installed',   'Enable background updates of network difficulty, block height and wallet status') ?>
 <?= $cb('no_explorer', 'Disable block explorer for the public') ?>
 <?= $cb('watch',       'Track balance and markets history') ?>
 <?= $cb('auxpow',      'Merged mining') ?>

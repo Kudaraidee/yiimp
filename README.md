@@ -351,6 +351,9 @@ The migration registers a disabled wallet with the mainnet RPC default of `6361`
 In Admin, configure the synced node's RPC endpoint and credentials and set the
 pool's Nember payout address. Mark the wallet installed and enable mining once
 the daemon reports it ready. Set the wallet visible to list it on the pool page.
+The **Installed** setting also enables background updates of network difficulty,
+block height and reward. An enabled wallet without this setting can appear on
+the pool page with stale difficulty, height zero and reward zero.
 Copy `stratum/config.sample/emberpow.conf` to the pool's
 Stratum config directory, fill in the SQL settings, and start `stratum-emberpow`.
 Connect `nember-miner` to `stratum+tcp://pool.example.com:3654` with a Nember
