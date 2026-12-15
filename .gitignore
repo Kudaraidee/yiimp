@@ -17,6 +17,7 @@ log/
 web/images/*
 !web/images/coin-ZANO.webp
 !web/images/coin-NEMB.webp
+!web/images/coin-NEMB.png
 web/yaamp/runtime/*
 cookies/
 bin/blocknotif

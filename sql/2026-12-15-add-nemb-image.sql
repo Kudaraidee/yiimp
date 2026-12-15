@@ -1,7 +1,7 @@
--- Nember (NEMB) coin icon: https://miningpoolstats.stream/ico/nember.webp
--- Keep the WebP file extension so the web server serves the correct media type.
+-- Nember (NEMB) coin icon: https://miningcrypto.online/images/coins/nemb.png
+-- Store the original PNG locally for both frontends.
 UPDATE `coins`
-SET `image` = '/images/coin-NEMB.webp'
+SET `image` = '/images/coin-NEMB.png'
 WHERE `symbol` = 'NEMB';
 
 -- After applying, expire yaamp_coin_list and api_status (raw + md5 keys).
