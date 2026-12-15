@@ -3,6 +3,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include "stratum.h"
+#include <algos/progpow/emberpow.h>
 
 //#include <openssl/sha.h>
 
@@ -26,7 +27,9 @@ void get_nonce_prefix(char* extraonce1)
     CommonLock(&g_nonce1_mutex);
 
     g_extraonce1_counter++;
-    if (g_twobyte_extranonce) {
+    if (is_emberpow && g_twobyte_extranonce) {
+        sprintf(extraonce1, "%04x", static_cast<unsigned>(g_extraonce1_counter) & 0xffff);
+    } else if (g_twobyte_extranonce) {
         sprintf(extraonce1, "%04hhx", g_extraonce1_counter | 0x8000);
     } else {
         sprintf(extraonce1, "%06x", g_extraonce1_counter | 0x800000);
@@ -62,17 +65,29 @@ uint256 get_kawpow_seed(int height)
     return uint256S(seed_string);
 }
 
+static uint256 kawpow_network_target(const YAAMP_JOB_TEMPLATE* templ)
+{
+    uint256 target;
+    decode_nbits(target, strtoul(templ->nbits, NULL, 16));
+    return target;
+}
+
 void kawpow_job_mining_notify_buffer(YAAMP_JOB* job, YAAMP_CLIENT* client, char* buffer, int gen)
 {
     YAAMP_JOB_TEMPLATE* templ = job->templ;
     char jobid[32];
     job_notify_id(jobid, job, gen);
 
-    sprintf(buffer, "{\"id\":null,\"method\":\"mining.notify\",\"params\":[\"%s\",\"%s\",\"%s\",\"%s\",true,%d,\"%s\"]}\n",
+    uint256 target = client->share_target;
+    if (is_emberpow)
+        target = std::max(target, kawpow_network_target(templ));
+
+    sprintf(buffer, "{\"id\":null,\"method\":\"mining.notify\",\"params\":[\"%s\",\"%s\",\"%s\",\"%s%s\",true,%d,\"%s\"]}\n",
         jobid,
         templ->header_hash.ToString().c_str(),
         templ->header_seed.ToString().c_str(),
-        client->share_target.ToString().c_str(),
+        is_emberpow ? "0x" : "",
+        target.ToString().c_str(),
         templ->height,
         templ->nbits);
 }
@@ -104,7 +119,10 @@ void build_kawpow_header(YAAMP_JOB_TEMPLATE* templ, const char* nonce64, const c
     ///////////////////////////////////////////// STFIX
     char ntime[10];
     memset(ntime, 0, 10);
-    sprintf(ntime, "%08x", templ->created);
+    if (is_emberpow)
+        STRSET(ntime, templ->ntime);
+    else
+        sprintf(ntime, "%08x", templ->created);
 
     char n1[10], n2[10];
     memset(n1, 0, 10);
@@ -150,7 +168,10 @@ uint256 build_header_hash(YAAMP_JOB_TEMPLATE* templ)
     ///////////////////////////////////////////// STFIX
     char ntime[10];
     memset(ntime, 0, 10);
-    sprintf(ntime, "%08x", templ->created);
+    if (is_emberpow)
+        STRSET(ntime, templ->ntime);
+    else
+        sprintf(ntime, "%08x", templ->created);
     ///////////////////////////////////////////// ENDFIX
 
     sprintf(submitvalues.header, "%s%s%s%s%s%08x", templ->version, templ->prevhash_be, submitvalues.merkleroot_be,
@@ -183,7 +204,19 @@ string kawpow_build_block(YAAMP_JOB_TEMPLATE *templ, const char *nonce64, const 
 
     string out = block_header;
     out += count_hex;
-    out += coin_base;
+    if (is_emberpow && templ->has_segwit_txs) {
+        // The header commits to the stripped coinbase. Include the marker,
+        // flag and witness reserved value only in the submitted block.
+        const size_t len = strlen(coin_base);
+        out.append(coin_base, 8);
+        out += "0001";
+        out.append(coin_base + 8, len - 16);
+        out += "0120";
+        out.append(64, '0');
+        out.append(coin_base + len - 8, 8);
+    } else {
+        out += coin_base;
+    }
     for (vector<string>::const_iterator i = templ->txdata.begin(); i != templ->txdata.end(); ++i)
         out += *i;
     return out;
@@ -280,13 +313,16 @@ bool kawpow_submit(YAAMP_CLIENT* client, json_value* json_params)
         return true;
     }
 
+    YAAMP_JOB_TEMPLATE* templ = job->templ;
+    if (is_emberpow && (!job->coind || !templ || !templ->emberpow_context)) {
+        client_submit_error(client, job, 21, "Invalid EmberPow job", header, submit_ntime, nonce);
+        return true;
+    }
     int coinid = job->coind->id;
-    if (job->templ) submit_ntime = job->templ->ntime;
+    if (templ) submit_ntime = templ->ntime;
 
-    // KIIRO/Miningcore requires the worker to echo the exact header hash from
-    // mining.notify. Reject a mismatched header before crediting a share that
-    // could never be submitted as a valid block via pprpcsb.
-    if (is_firopow && job->templ) {
+    // Require the work header from mining.notify before crediting a share.
+    if ((is_firopow || is_emberpow) && job->templ) {
         char expected_header[65] = { 0 };
         snprintf(expected_header, sizeof(expected_header), "%s",
             job->templ->header_hash.ToString().c_str());
@@ -315,7 +351,9 @@ bool kawpow_submit(YAAMP_CLIENT* client, json_value* json_params)
         return true;
     }
 
-    YAAMP_SHARE* share = share_find(job->id, header, mixhash, nonce, client->username);
+    YAAMP_SHARE* share = is_emberpow ?
+        share_find(job->id, header, submit_ntime, nonce, client->extranonce1) :
+        share_find(job->id, header, mixhash, nonce, client->username);
     if (share) {
         client_submit_error(client, job, 22, "Duplicate share", header, submit_ntime, nonce);
         return true;
@@ -327,7 +365,16 @@ bool kawpow_submit(YAAMP_CLIENT* client, json_value* json_params)
 
     std::string mixhash_calc;
     uint256 hash;
-    if (is_kawpow)
+    if (is_emberpow) {
+        const auto result = emberpow::hash(*templ->emberpow_context, templ->height,
+            to_hash256(header_str), strtoull(nonce, NULL, 16));
+        if (mixhash_str != to_hex(result.mix_hash)) {
+            client_submit_error(client, job, 20, "Invalid mix hash", header, submit_ntime, nonce);
+            return true;
+        }
+        hash = uint256S(to_hex(result.final_hash));
+    }
+    else if (is_kawpow)
         hash = kawpow_hash(header_str, nonce_str, mixhash_calc, coinid);
     else if (is_firopow)
         hash = firopow_hash(header_str, nonce_str, mixhash_str, coinid);
@@ -342,6 +389,11 @@ bool kawpow_submit(YAAMP_CLIENT* client, json_value* json_params)
     uint256 target;
     client->share_difficulty = client_share_difficulty(client, job, jobgen);
     diff_to_target(target, client->share_difficulty);
+    const uint256 coin_target = kawpow_network_target(templ);
+    if (is_emberpow && target < coin_target) {
+        target = coin_target;
+        client->share_difficulty = target_to_diff(target);
+    }
     uint64_t hash_int = get_hash_difficulty((uint8_t*)&hash);
     double share_diff = target_to_diff(hash_int);
     client->submit_share_diff = share_diff;
@@ -353,13 +405,7 @@ bool kawpow_submit(YAAMP_CLIENT* client, json_value* json_params)
         return true;
     }
 
-    YAAMP_JOB_TEMPLATE* templ = job->templ;
-    uint32_t nbits = strtoul(templ->nbits, NULL, 16);
-
-    uint256 coin_target;
-    decode_nbits(coin_target, nbits);
-
-    if (hash < coin_target) {
+    if (hash < coin_target || (is_emberpow && hash == coin_target)) {
         if (is_progpow && !is_firopow && !is_meraki) {
             kawpow_block(client, job, templ, nonce, mixhash, hash);
         }

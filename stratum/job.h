@@ -1,6 +1,7 @@
 #include <memory>
 
 struct NEB_JOB;
+struct ethash_epoch_context;
 #define MAX_AUXS	32
 
 class YAAMP_REMOTE;
@@ -108,6 +109,7 @@ struct YAAMP_JOB_TEMPLATE
 	//////////////////////////////////////////////////
 	uint256 header_hash;
 	uint256 header_seed;
+	std::shared_ptr<const ethash_epoch_context> emberpow_context;
 	//////////////////////////////////////////////////
 
 	// Scash RandomX epoch duration reported by getblocktemplate (seconds).

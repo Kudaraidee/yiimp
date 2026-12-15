@@ -229,7 +229,10 @@ void coinbase_create(YAAMP_COIND *coind, YAAMP_JOB_TEMPLATE *templ, json_value *
 	if (is_progpow)
 	{
 		// coinbase v_in only current height
-		sprintf(script1, "%s", eheight);
+		if (is_emberpow && templ->height >= 1 && templ->height <= 16)
+			sprintf(script1, "%02x00", 0x50 + templ->height);
+		else
+			sprintf(script1, "%s", eheight);
 		int script_len = strlen(script1)/2;
 		sprintf(templ->coinb1, "%s%s01"
 			"0000000000000000000000000000000000000000000000000000000000000000"

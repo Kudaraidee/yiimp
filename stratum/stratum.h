@@ -74,6 +74,7 @@ extern CommonList g_list_submit;
 extern CommonList g_list_source;
 
 extern bool is_kawpow;
+extern bool is_emberpow;
 extern bool is_firopow;
 extern bool is_phihash;
 extern bool is_meowpow;

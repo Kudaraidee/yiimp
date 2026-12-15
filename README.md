@@ -345,6 +345,17 @@ blocknotify=blocknotify pool.example.com:port coinid %s
 
 Algo-specific setup: Firopow/Kiiro see [stratum/algos/progpow/firopow/README.md](stratum/algos/progpow/firopow/README.md), Ethash/Etchash see [stratum/protocol/ethash/README.md](stratum/protocol/ethash/README.md).
 
+For Nember (NEMB), apply
+`sql/2026-12-15-add_algo_emberpow.sql` and clear the web algo and coin list caches.
+The migration registers a disabled wallet with the mainnet RPC default of `6361`.
+In Admin, configure the synced node's RPC endpoint and credentials and set the
+pool's Nember payout address. Mark the wallet installed and enable mining once
+the daemon reports it ready. Set the wallet visible to list it on the pool page.
+Copy `stratum/config.sample/emberpow.conf` to the pool's
+Stratum config directory, fill in the SQL settings, and start `stratum-emberpow`.
+Connect `nember-miner` to `stratum+tcp://pool.example.com:3654` with a Nember
+payout address as the username. [Nember Core](https://github.com/nember-coin/nember)
+
 `geth` has no `blocknotify=` option. Use the `newHeads` watcher in
 `bin/geth-blocknotify.py` instead — see [docs/blocknotify.md](docs/blocknotify.md)
 for Docker/geth setup, coin ids, environment variables and verification steps.

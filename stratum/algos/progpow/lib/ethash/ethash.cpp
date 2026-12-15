@@ -142,9 +142,6 @@ void build_light_cache(
 epoch_context_full* create_epoch_context(
     build_light_cache_fn build_fn, int epoch_number, bool full) noexcept
 {
-    static_assert(sizeof(epoch_context_full) < sizeof(hash512), "epoch_context too big");
-    static constexpr size_t context_alloc_size = sizeof(hash512);
-
     int meow_epoch = epoch_number;
     if (epoch_number >= meowpow_dagchange_epoch)
     {
@@ -153,6 +150,17 @@ epoch_context_full* create_epoch_context(
     }
     const int light_cache_num_items = is_meowpow ? calculate_light_cache_num_items(meow_epoch) : calculate_light_cache_num_items(epoch_number);
     const int full_dataset_num_items = is_meowpow ? calculate_full_dataset_num_items(meow_epoch): calculate_full_dataset_num_items(epoch_number);
+    return create_epoch_context(build_fn, epoch_number, full, light_cache_num_items,
+        full_dataset_num_items, calculate_epoch_seed(epoch_number));
+}
+
+epoch_context_full* create_epoch_context(build_light_cache_fn build_fn, int epoch_number,
+    bool full, int light_cache_num_items, int full_dataset_num_items,
+    const hash256& epoch_seed) noexcept
+{
+    static_assert(sizeof(epoch_context_full) < sizeof(hash512), "epoch_context too big");
+    static constexpr size_t context_alloc_size = sizeof(hash512);
+
     const size_t light_cache_size = get_light_cache_size(light_cache_num_items);
     const size_t full_dataset_size =
         full ? static_cast<size_t>(full_dataset_num_items) * sizeof(hash1024) :
@@ -165,7 +173,6 @@ epoch_context_full* create_epoch_context(
         return nullptr;  // Signal out-of-memory by returning null pointer.
 
     hash512* const light_cache = reinterpret_cast<hash512*>(alloc_data + context_alloc_size);
-    const hash256 epoch_seed = calculate_epoch_seed(epoch_number);
     build_fn(light_cache, light_cache_num_items, epoch_seed);
 
     uint32_t* const l1_cache =

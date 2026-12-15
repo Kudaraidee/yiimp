@@ -35,6 +35,7 @@ ALGO("decred", decred_hash, 1, 0, STD, ALGO_NO_ROLLTIME)
 ALGO("dedal", dedal_hash, 0x100, 0, STD, 0)
 ALGO("deep", deep_hash, 1, 0, STD, 0)
 ALGO("dmd-gr", groestl_hash, 0x100, 0, STD, 0) /* diamond (double groestl) */
+ALGO("emberpow", sha256_double_hash, 1, 0, PROGPOW, 0)
 ALGO("equihash", equi_hash, 0x100, 0, EQUIHASH, 0)
 ALGO("equihash125", equi_hash, 0x100, 0, EQUIHASH, 0)
 ALGO("equihash144", equi_hash, 0x100, 0, EQUIHASH, 0)

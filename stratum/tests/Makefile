@@ -182,6 +182,7 @@ check-xhash: $(XHASHCHECK)
 	$(XHASHCHECK)
 
 check-progpow: $(PPCHECK)
+	$(PPCHECK) --reference
 	$(PPCHECK) --check vectors/progpow.txt
 
 check-geth: $(GETHCHECK)

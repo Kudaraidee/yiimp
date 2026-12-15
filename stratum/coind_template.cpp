@@ -1,5 +1,7 @@
 
 #include "stratum.h"
+#include "algos/progpow/emberpow.h"
+#include "algos/progpow/kawpow/helpers.hpp"
 #include "protocol/zano/work.h"
 
 void coind_getauxblock(YAAMP_COIND *coind)
@@ -312,8 +314,7 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 		// Kiiro Core requires explicit segwit rule support in the GBT request.
 		STRFMT(params, "[{\"mode\":\"template\",\"rules\":[\"segwit\"]},\"%s\"]", coind->wallet);
 	}
-	else if (is_randomscash) {
-		// Scash Core rejects template requests that do not advertise segwit.
+	else if (is_randomscash || is_emberpow) {
 		strcpy(params, "[{\"rules\":[\"segwit\"]}]");
 	}
 	else if (is_homescrypt) {
@@ -626,7 +627,8 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 		templ->txdata.push_back(d);
 
 		// if wanted, we can limit the count of txs to include
-		if (g_limit_txs_per_block && i >= g_limit_txs_per_block-2) {
+		// EmberPow uses the node's witness commitment for the complete template.
+		if (!is_emberpow && g_limit_txs_per_block && i >= g_limit_txs_per_block-2) {
 			debuglog("limiting block to %d first txs (of %d)\n", g_limit_txs_per_block, json_tx->u.array.length);
 			templ->has_filtered_txs = true;
 		}
@@ -676,6 +678,11 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 		const char *commitment = json_get_string(json_result, "default_witness_commitment");
 		if (commitment) {
 			STRSET(coind->commitment, commitment);
+		} else if (is_emberpow) {
+			coind_error(coind, "getblocktemplate witness commitment");
+			json_value_free(json);
+			delete templ;
+			return NULL;
 		} else {
 			templ->has_segwit_txs = false;
 		}
@@ -707,7 +714,8 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 	// create coinbase-string and merkleroot-string
 	int coinbase_len = strlen(templ->coinbase);
 	if (coinbase_len == 0) {
-		STRFMT(templ->coinbase, "%s%s%s", templ->coinb1, (is_equihash?"":"0000000000000000"), templ->coinb2);
+		STRFMT(templ->coinbase, "%s%s%s", templ->coinb1,
+			(is_equihash || is_emberpow) ? "" : "0000000000000000", templ->coinb2);
 		coinbase_len = strlen(templ->coinbase);
 	}
 
@@ -725,7 +733,19 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 	string merkleroot = merkle_with_first(templ->txsteps, doublehash);
 	strcpy(templ->merkleroot, merkleroot.c_str());
 
-	if (is_meraki)
+	if (is_emberpow)
+	{
+		// A job keeps its epoch context across new templates and epoch changes.
+		templ->emberpow_context = emberpow::context_for_height(templ->height);
+		if (!templ->emberpow_context) {
+			coind_error(coind, "EmberPow epoch context");
+			delete templ;
+			return NULL;
+		}
+		templ->header_seed = uint256S(to_hex(emberpow::seed(templ->height)));
+		templ->header_hash = build_header_hash(templ);
+	}
+	else if (is_meraki)
 	{
 		// Telestai's Meraki fork uses a fixed 27500-block epoch and its own
 		// KISS99 seed constant, so it must not share the Kawpow context.

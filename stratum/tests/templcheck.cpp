@@ -222,6 +222,19 @@ int main(int argc, char **argv)
 		print_field("header_hash", templ->header_hash.ToString().c_str());
 		print_field("header_seed", templ->header_seed.ToString().c_str());
 	}
+	if (is_emberpow) {
+		YAAMP_JOB job{};
+		job.id = 1;
+		job.templ = templ;
+		const auto client = std::make_unique<YAAMP_CLIENT>();
+		char notify[1024];
+		kawpow_job_mining_notify_buffer(&job, client.get(), notify);
+		notify[strcspn(notify, "\n")] = '\0';
+		print_field("notify", notify);
+		print_field("submit_block", kawpow_build_block(templ, "0123456789abcdef",
+			"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff").c_str());
+		return 0;
+	}
 
 	// a share on this job, as client_submit() builds it
 	static YAAMP_JOB_VALUES submit;

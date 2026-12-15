@@ -62,6 +62,9 @@ void build_light_cache(
 
 epoch_context_full* create_epoch_context(
     build_light_cache_fn build_fn, int epoch_number, bool full) noexcept;
+epoch_context_full* create_epoch_context(build_light_cache_fn build_fn, int epoch_number,
+    bool full, int light_cache_num_items, int full_dataset_num_items,
+    const hash256& epoch_seed) noexcept;
 
 }  // namespace generic
 

@@ -119,6 +119,7 @@ void *stratum_thread(void *p);
 void *monitor_thread(void *p);
 
 bool is_kawpow = false;
+bool is_emberpow = false;
 bool is_firopow = false;
 bool is_phihash = false;
 bool is_meowpow = false;
@@ -146,6 +147,7 @@ void stratum_set_algo_flags(const YAAMP_ALGO *algo)
 	is_nebhash  = algo->family == ALGO_FAMILY_NEB;
 
 	is_kawpow      = !strcmp(n, "kawpow");
+	is_emberpow    = !strcmp(n, "emberpow");
 	is_firopow     = !strcmp(n, "firopow");
 	is_phihash     = !strcmp(n, "phihash");
 	is_meowpow     = !strcmp(n, "meowpow");

@@ -1,0 +1,41 @@
+{
+ "result": {
+  "capabilities": [
+   "proposal"
+  ],
+  "version": 536870912,
+  "rules": [
+   "csv",
+   "!segwit"
+  ],
+  "previousblockhash": "000000000000000000016dbdd8c29fc77409d6d781eb19a3ac32ad3fa90f69cc",
+  "transactions": [
+   {
+    "data": "0200000000010112121212121212121212121212121212121212121212121212121212121212120000000000ffffffff010100000000000000015101010100000000",
+    "txid": "ca72de9f59d2742673c0b4c69f4ac31cf9f7ff150119a5840f5e902a2cb1ccaf",
+    "hash": "4fbbe2d61543b59ad67e6d85c0a71d6e82531f4e8db040eb7ee042b6922631b2",
+    "fee": 1000,
+    "depends": [],
+    "weight": 249
+   }
+  ],
+  "coinbaseaux": {
+   "flags": ""
+  },
+  "coinbasevalue": 930060523,
+  "target": "000000ffff000000000000000000000000000000000000000000000000000000",
+  "mintime": 1767225000,
+  "mutable": [
+   "time",
+   "transactions",
+   "prevblock"
+  ],
+  "noncerange": "00000000ffffffff",
+  "curtime": 1796680800,
+  "bits": "1e00ffff",
+  "height": 7500,
+  "default_witness_commitment": "6a24aa21a9ed5998fc03bc6970238cd32144479116980c8118fd0a26ec0920f9bbdb9db1003e"
+ },
+ "error": null,
+ "id": 1
+}

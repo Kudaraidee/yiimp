@@ -16,7 +16,7 @@ static long long eth_vardiff_window_ms()
 // vardiff: fractional difficulties, fixed window, ~1 share/min.
 static bool is_gpu_vardiff()
 {
-	return is_ethash || is_etchash || is_kawpow || is_firopow || is_phihash || is_meowpow || is_evrprogpow || is_meraki || is_zano;
+	return is_ethash || is_etchash || is_progpow || is_zano;
 }
 
 // HomeScrypt's real network difficulty is ~3e-4, far below the 0.002 step of

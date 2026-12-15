@@ -107,6 +107,24 @@ write_case('fixtures', 'ltc-mweb', dict(BASE, algo='scrypt', symbol='TLTC', segw
 # ravencoin-style kawpow: header hash, epoch seed and the kawpow block
 write_case('fixtures', 'kawpow-basic', dict(BASE, algo='kawpow', symbol='TRVN'),
            {'getblocktemplate': gbt(height=2000, ntx=2)})
+
+# Nember at its first epoch boundary with one witness transaction.
+def sha256d(data):
+    return hashlib.sha256(hashlib.sha256(data).digest()).digest()
+
+
+body = bytes.fromhex('01' + '12' * 32 + '0000000000ffffffff0101000000000000000151')
+stripped = bytes.fromhex('02000000') + body + bytes(4)
+witness = bytes.fromhex('020000000001') + body + bytes.fromhex('010101') + bytes(4)
+witness_commitment = sha256d(sha256d(bytes(32) + sha256d(witness)) + bytes(32))
+ember_tx = dict(data=witness.hex(), txid=sha256d(stripped)[::-1].hex(),
+                hash=sha256d(witness)[::-1].hex(), fee=1000, depends=[], weight=249)
+write_case('fixtures', 'emberpow-segwit', dict(BASE, algo='emberpow', symbol='NEMB',
+           wallet='NYTuaDcqXuHyNoZR4YHBH5bbsAaDt1rJtd'),
+           {'getblocktemplate': gbt(height=7500, ntx=1, segwit=True, transactions=[ember_tx],
+                                    curtime=1796680800, coinbasevalue=930060523,
+                                    bits='1e00ffff', target='000000ffff' + '00' * 27,
+                                    default_witness_commitment='6a24aa21a9ed' + witness_commitment.hex())})
 # zcash-style equihash (rpcencoding ZEC): sapling root in the header, no nonce
 # in the coinbase
 write_case('fixtures', 'equihash-basic', dict(BASE, algo='equihash', symbol='TZEC', rpcencoding='ZEC'),

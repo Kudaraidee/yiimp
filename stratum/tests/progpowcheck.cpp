@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "../stratum.h"
+#include "algos/progpow/emberpow.h"
 #include "algos/progpow/kawpow/helpers.hpp"
 #include "algos/progpow/kawpow/include/progpow.hpp"
 #include "algos/progpow/firopow/include/progpow.hpp"
@@ -134,6 +135,47 @@ static int reference()
 	return failed ? 1 : 0;
 }
 
+static int emberpow_reference()
+{
+	// Nember Core src/crypto/ethash/progpow_test_vectors.hpp and
+	// src/test/kawpow_tests.cpp (commit 20a4f2deeff48551622fb8199e75920b27dc286e).
+	const char *header = "ffeeddccbbaa9988776655443322110000112233445566778899aabbccddeeff";
+	const char *nonce = "123456789abcdef0";
+	const kat vectors[] = {
+		{7500, header, nonce,
+			"9e9e446e968a0883df752a6dca9869fe420e6fc9e0c7d98dfeb384a08331f6ab",
+			"ce40bba4cfe7dd7e10cc65dde1c12c9c79f7734270413e0bd42806aba7b9b26d"},
+		{7499, header, nonce,
+			"e79502a1329246cfc2050d7c02aae5c254f0b149f9dd52bd1445316dec0cade1",
+			"c8497514e894f33910022d852471f90ac949490e2a1c6274bd360f9d0897fdfd"},
+		{1, header, nonce,
+			"15115d5d59d7656dfaca6504671747287f928532c6d4bdbe6c6216c064c189cd",
+			"945060879949c1f87e6b6f81468aea72bb9bdbb39e57634cf69be594d2f72d74"},
+	};
+	if (!set_algo("emberpow")) return 1;
+	const auto epoch0 = emberpow::context_for_height(7499);
+	const auto epoch1 = emberpow::context_for_height(7500);
+	int failed = 0;
+	for (const auto &k : vectors) {
+		// Verify an older job after creating the context for the new epoch.
+		const auto &ctx = k.height < 7500 ? epoch0 : epoch1;
+		const char *seed = k.height < 7500 ?
+			"365192176ad66433db1f0fb78263a0546db6647a964ba5c7b15d702c35fa7695" :
+			"94b52135dac97de9b614621d48ecdfd40078eba5070bf40e5b6b3230c194720e";
+		bool ok = ctx && ctx->epoch_number == k.height / 7500 &&
+			ctx->light_cache_num_items == 655357 && ctx->full_dataset_num_items == 20971507 &&
+			to_hex(emberpow::seed(k.height)) == seed;
+		if (ok) {
+			const auto result = emberpow::hash(*ctx, k.height, to_hash256(k.header),
+				strtoull(k.nonce, NULL, 16));
+			ok = to_hex(result.mix_hash) == k.mix && to_hex(result.final_hash) == k.final;
+		}
+		printf("REF   emberpow %6d %s\n", k.height, ok ? "ok" : "FAIL");
+		if (!ok) ++failed;
+	}
+	return failed ? 1 : 0;
+}
+
 struct variant { const char *algo; int epoch, period; };
 
 static std::vector<std::string> generate()
@@ -166,7 +208,10 @@ static std::vector<std::string> generate()
 
 int main(int argc, char **argv)
 {
-	if (argc >= 2 && !strcmp(argv[1], "--reference")) return reference();
+	if (argc >= 2 && !strcmp(argv[1], "--reference")) {
+		const int kawpow_status = reference();
+		return emberpow_reference() | kawpow_status;
+	}
 
 	if (argc >= 2 && !strcmp(argv[1], "--generate")) {
 		for (const std::string &l : generate()) printf("%s\n", l.c_str());
