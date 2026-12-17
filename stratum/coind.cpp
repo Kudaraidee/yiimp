@@ -171,6 +171,21 @@ bool coind_validate_address(YAAMP_COIND *coind)
 	if(!json) return false;
 
 	json_value *json_result = json_get_object(json, "result");
+	if (is_emberpow) {
+		// Nember's validateaddress supplies the exact script for spendable
+		// addresses. Never build a reward from a stale or partial payload.
+		coind->script_pubkey[0] = '\0';
+		bool owned = json_result && json_result->type == json_object &&
+			json_get_bool(json_result, "isvalid") && json_get_bool(json_result, "ismine");
+		json_value *script = owned ? json_get_object(json_result, "scriptPubKey") : nullptr;
+		const char *hex = script && script->type == json_string ? script->u.string.ptr : nullptr;
+		bool valid = hex && strlen(hex) == 50 && !strncmp(hex, "76a914", 6) &&
+			!strcmp(hex + 46, "88ac") && base58_decode(coind->wallet, coind->script_pubkey) &&
+			!strncmp(hex + 6, coind->script_pubkey, 40);
+		if (!valid) coind->script_pubkey[0] = '\0';
+		json_value_free(json);
+		return valid;
+	}
 	if(!json_result)
 	{
 		json_value_free(json);
@@ -253,6 +268,28 @@ void coind_init(YAAMP_COIND *coind)
 
 	bool valid = coind_validate_address(coind);
 	if(valid) return;
+
+	if (is_emberpow) {
+		// Nember's getrawchangeaddress takes no address-type argument.
+		// Keep an explicitly configured recipient; an invalid one requires
+		// operator review instead of silently replacing the reward address.
+		if (coind->wallet[0]) {
+			coind->script_pubkey[0] = '\0';
+			stratumlog("NEMB configured pool reward address is not owned by this wallet; mining paused.\n");
+			return;
+		}
+		json_value *reply = rpc_call(&coind->rpc, "getrawchangeaddress", "[]");
+		json_value *result = json_get_object(reply, "result");
+		json_value *error = json_get_object(reply, "error");
+		if (result && result->type == json_string && (!error || error->type == json_null))
+			STRSET(coind->wallet, result->u.string.ptr);
+		if (reply) json_value_free(reply);
+		if (!coind_validate_address(coind)) {
+			coind->wallet[0] = coind->script_pubkey[0] = '\0';
+			stratumlog("NEMB pool reward address unavailable; configure an owned master_wallet before mining.\n");
+		}
+		return;
+	}
 
 	snprintf(params, sizeof(params), "[\"legacy\"]");
 

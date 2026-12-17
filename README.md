@@ -354,10 +354,23 @@ the daemon reports it ready. Set the wallet visible to list it on the pool page.
 The **Installed** setting also enables background updates of network difficulty,
 block height and reward. An enabled wallet without this setting can appear on
 the pool page with stale difficulty, height zero and reward zero.
+Keep a receiving address owned by that node in **Master wallet**; the mining
+reward must not use an empty address. EmberPow refuses to issue work when its
+reward address or P2PKH payload is missing. Nember's fallback change-address RPC
+takes no address-type argument.
 Copy `stratum/config.sample/emberpow.conf` to the pool's
 Stratum config directory, fill in the SQL settings, and start `stratum-emberpow`.
 Connect `nember-miner` to `stratum+tcp://pool.example.com:3654` with a Nember
 payout address as the username. [Nember Core](https://github.com/nember-coin/nember)
+
+Also set Nember's `blocknotify` to the pool's blocknotify helper, the local
+EmberPow port and the NEMB coin ID from Admin. This refreshes work promptly and
+confirms accepted blocks in Stratum's block journal. For example, replace the
+helper path and `NEMB_COIN_ID` in:
+
+```
+blocknotify=/path/to/blocknotify 127.0.0.1:3654 NEMB_COIN_ID %s
+```
 
 `geth` has no `blocknotify=` option. Use the `newHeads` watcher in
 `bin/geth-blocknotify.py` instead — see [docs/blocknotify.md](docs/blocknotify.md)

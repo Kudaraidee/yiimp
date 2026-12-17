@@ -93,6 +93,7 @@ GETHCHECK  := $(OUT)/gethcheck
 VEILCHECK  := $(OUT)/sha256dvcheck
 ZANOCHECK  := $(OUT)/zanocheck
 SCASHCHECK := $(OUT)/scashcheck
+NEMBCHECK  := $(OUT)/emberpowcheck
 NEBCHECK   := $(OUT)/nebcheck
 STRATUM    := $(OUT)/stratum
 
@@ -100,7 +101,7 @@ STRATUM    := $(OUT)/stratum
         check-hash check-ref check-templ check-xhash check-progpow check-geth check-sha256dv check-zano check-verthash overflow
 .DEFAULT_GOAL := check
 
-all tools: $(HASHCHECK) $(TEMPLCHECK) $(XHASHCHECK) $(PPCHECK) $(GETHCHECK) $(VEILCHECK) $(ZANOCHECK) $(NEBCHECK) $(SCASHCHECK)
+all tools: $(HASHCHECK) $(TEMPLCHECK) $(XHASHCHECK) $(PPCHECK) $(GETHCHECK) $(VEILCHECK) $(ZANOCHECK) $(NEBCHECK) $(SCASHCHECK) $(NEMBCHECK)
 
 libs:
 	$(MAKE) -C $(TOP) libs
@@ -139,6 +140,9 @@ $(TEMPLCHECK): $(OUT)/tests/templcheck.o $(OUT)/tests/rpc_mock.o $(OBJ_NOMAIN) $
 $(ZANOCHECK): $(OUT)/tests/zanocheck.o $(OUT)/tests/rpc_mock.o $(OBJ_NOMAIN) $(filter-out $(OBJ_RPC),$(OBJ_CORE)) | libs
 	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
 
+$(NEMBCHECK): $(OUT)/tests/emberpowcheck.o $(OUT)/tests/rpc_mock.o $(OBJ_NOMAIN) $(filter-out $(OBJ_RPC),$(OBJ_CORE)) | libs
+	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
+
 # Include client_submit.cpp to exercise its internal accepted-block path.
 $(SCASHCHECK): $(OUT)/tests/scashcheck.o $(OUT)/tests/rpc_mock.o $(OBJ_NOMAIN) $(filter-out $(OBJ_RPC) $(OUT)/client_submit.o,$(OBJ_CORE)) | libs
 	$(TOP_CXX) -no-pie $^ $(LIBS) $(XLDFLAGS) -o $@
@@ -160,7 +164,7 @@ $(STRATUM): $(OBJ_MAIN) $(OBJ_CORE) | libs
 FIXTURES := $(sort $(dir $(wildcard fixtures/*/coind.conf)))
 OVERFLOW := $(sort $(dir $(wildcard overflow/*/coind.conf)))
 
-check: check-ref check-hash check-templ check-xhash check-progpow check-geth check-sha256dv check-zano check-neb check-scash check-verthash overflow
+check: check-ref check-hash check-templ check-xhash check-progpow check-geth check-sha256dv check-zano check-neb check-scash check-emberpow check-verthash overflow
 
 check-ref: $(HASHCHECK)
 	$(HASHCHECK) --reference vectors/reference.txt
@@ -193,6 +197,10 @@ check-sha256dv: $(VEILCHECK)
 
 check-zano: $(ZANOCHECK)
 	$(ZANOCHECK) vectors/progpowz.txt
+
+.PHONY: check-emberpow
+check-emberpow: $(NEMBCHECK)
+	$(NEMBCHECK)
 
 .PHONY: check-scash
 check-scash: $(SCASHCHECK)

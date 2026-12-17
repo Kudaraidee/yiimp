@@ -250,7 +250,9 @@ void db_update_coinds(YAAMP_DB *db)
 			}
 		}
 
-		if(row[7]) STRSET(coind->wallet, row[7]);
+		// Keep the node-provided NEMB fallback across empty DB refreshes.
+		// On a configured change, replace wallet and script together below.
+		if(row[7] && (!is_emberpow || coind->newcoind)) STRSET(coind->wallet, row[7]);
 		if(row[6]) STRSET(coind->rpcencoding, row[6]);
 		if(row[6]) coind->pos = strcasecmp(row[6], "POS")? false: true;
 		if(row[10]) coind->hassubmitblock = atoi(row[10]);
@@ -387,6 +389,13 @@ void db_update_coinds(YAAMP_DB *db)
 
 			g_list_coind.AddTail(coind);
 			usleep(100*YAAMP_MS);
+		}
+		else if (is_emberpow && row[7] && *row[7] && strcmp(coind->wallet, row[7])) {
+			CommonLock(&coind->mutex);
+			STRSET(coind->wallet, row[7]);
+			coind->script_pubkey[0] = '\0';
+			coind_validate_address(coind);
+			CommonUnlock(&coind->mutex);
 		}
 		coind->touch = true;
 		coind_create_job(coind);

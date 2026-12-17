@@ -115,6 +115,7 @@ bool coind_getblockhash(YAAMP_COIND *coind, int height, char *hash, size_t hashl
 bool coind_submitgetauxblock(YAAMP_COIND *coind, const char *hash, const char *block);
 
 void coind_init(YAAMP_COIND *coind);
+bool coind_validate_address(YAAMP_COIND *coind);
 void coind_terminate(YAAMP_COIND *coind);
 //void coind_getauxblock(YAAMP_COIND *coind);
 
