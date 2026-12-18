@@ -33,6 +33,11 @@ $maxrows    = max(250, min(2500, (int) $conv->arraySafeVal($_GET, 'rows', 500)))
 
 // ── RPC info ──────────────────────────────────────────────────────────────────
 $info = $remote->getinfo();
+// Some coins (e.g. Mercatura) do not implement getinfo; fall back to
+// getblockchaininfo which returns the block count and is widely supported.
+if (empty($info) || isset($info['error'])) {
+    $info = $remote->getblockchaininfo();
+}
 if (!empty($info)) {
     $stake = $conv->arraySafeVal($info, 'stake', '');
     if ($stake !== '') $PoS = true;
