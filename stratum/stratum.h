@@ -84,6 +84,7 @@ extern bool is_ethash;
 extern bool is_etchash;
 extern bool is_randomscash;
 extern bool is_homescrypt;
+extern bool is_mercahash;
 extern bool is_nebhash;
 extern bool is_sha256dv;
 extern bool is_verus;

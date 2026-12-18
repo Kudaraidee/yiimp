@@ -29,6 +29,7 @@ SOURCES_XHASH_CPP=xhash/libxhash/lib/xhash/xhash.cpp
 SOURCES_XHASH=$(SOURCES_XHASH_C) $(SOURCES_XHASH_CPP)
 SOURCES_RANDOMSCASH=algos/randomx/randomscash.cpp
 SOURCES_HOMESCRYPT=algos/misc/homescrypt.cpp
+SOURCES_MERCAHASH=algos/mercahash/mercahash.cpp
 SOURCES_NEBHASH_C=algos/nebhash/blake3_shared.c algos/nebhash/chacha8.c algos/nebhash/nebhash2.c algos/nebhash/shares.c
 SOURCES_NEBHASH_CPP=protocol/nebhash/work.cpp
 SOURCES_NEBHASH=$(SOURCES_NEBHASH_C) $(SOURCES_NEBHASH_CPP)
@@ -40,7 +41,7 @@ SOURCES += rpc_curl.cpp
 #LDCURL = $(shell /usr/bin/pkg-config --static --libs libcurl)
 #LDFLAGS += $(LDCURL)
 
-OBJECTS=$(SOURCES:.cpp=.o) $(SOURCES_KAWPOW:.cpp=.o) $(SOURCES_MERAKI_C:.c=.o) $(SOURCES_MERAKI_CPP:.cpp=.o) $(SOURCES_ZANO_C:.c=.o) $(SOURCES_ZANO_CPP:.cpp=.o) $(SOURCES_ETHASH:.cpp=.o) $(SOURCES_XHASH_C:.c=.o) $(SOURCES_XHASH_CPP:.cpp=.o) $(SOURCES_RANDOMSCASH:.cpp=.o) $(SOURCES_HOMESCRYPT:.cpp=.o) $(SOURCES_NEBHASH_C:.c=.o) $(SOURCES_NEBHASH_CPP:.cpp=.o)
+OBJECTS=$(SOURCES:.cpp=.o) $(SOURCES_KAWPOW:.cpp=.o) $(SOURCES_MERAKI_C:.c=.o) $(SOURCES_MERAKI_CPP:.cpp=.o) $(SOURCES_ZANO_C:.c=.o) $(SOURCES_ZANO_CPP:.cpp=.o) $(SOURCES_ETHASH:.cpp=.o) $(SOURCES_XHASH_C:.c=.o) $(SOURCES_XHASH_CPP:.cpp=.o) $(SOURCES_RANDOMSCASH:.cpp=.o) $(SOURCES_HOMESCRYPT:.cpp=.o) $(SOURCES_NEBHASH_C:.c=.o) $(SOURCES_NEBHASH_CPP:.cpp=.o) $(SOURCES_MERCAHASH:.cpp=.o)
 OUTPUT=stratum
 
 CODEDIR1=algos

@@ -30,3 +30,4 @@ web/yaamp/.idea/
 *.0
 .vscode/
 runtime/
+!web/images/coin-MCA.webp

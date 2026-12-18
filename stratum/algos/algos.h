@@ -65,6 +65,7 @@
 #include "algos/misc/hive.h"
 #include "algos/x11/sib.h"
 #include "algos/misc/m7m.h"
+#include "algos/mercahash/mercahash.h"
 #include "algos/x11/phi.h"
 #include "algos/x11/phi2.h"
 #include "algos/x11/polytimos.h"

@@ -129,6 +129,7 @@ bool is_ethash = false;
 bool is_etchash = false;
 bool is_randomscash = false;
 bool is_homescrypt = false;
+bool is_mercahash = false;
 bool is_nebhash = false;
 bool is_sha256dv = false;
 bool is_progpow = false;
@@ -157,6 +158,7 @@ void stratum_set_algo_flags(const YAAMP_ALGO *algo)
 	is_ethash      = !strcmp(n, "ethash");
 	is_etchash     = !strcmp(n, "etchash");
 	is_homescrypt  = !strcmp(n, "homescrypt");
+	is_mercahash   = !strcmp(n, "mercahash");
 	is_randomscash = !strcmp(n, "randomscash");
 	is_sha256dv    = !strcmp(n, "sha256dv");
 	is_verus       = !strcmp(n, "verus");
