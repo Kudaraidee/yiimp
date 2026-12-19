@@ -61,9 +61,9 @@ $donationShort = strlen($donation) > 34
 $faucet = (bool) $coin->usefaucet;
 
 // ── Specs ──────────────────────────────────────────────────────────────────────
+// Coins::reward already includes reward_mul (applied when the template is
+// refreshed), so do not multiply again here.
 $reward = (float) $coin->reward;
-$mul    = (float) $coin->reward_mul;
-if ($mul > 0) $reward *= $mul;
 $rewardText = $reward > 0
     ? rtrim(rtrim(number_format($reward, 4, '.', ''), '0'), '.') . ' ' . $symbol
     : '—';
