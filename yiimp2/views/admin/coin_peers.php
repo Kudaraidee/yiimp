@@ -50,36 +50,42 @@ foreach ($list as $peer) {
     if ($outOfSync) $syncBad++;
     elseif ($height > 0) $syncOk++;
     $pingText = trim((string) ($peer['pingtime'] ?? ''));
-    if ($pingText !== '' && preg_match('/^\d+(?:\.\d+)?/', $pingText, $pm)) {
-        $pingSum += (float) $pm[0];
+    // Bitcoin-style RPC returns seconds; the Geth adapter formats milliseconds.
+    $pingUnit = str_ends_with($pingText, ' ms') ? 1 : 1000;
+    $pingValue = $pingUnit === 1 ? substr($pingText, 0, -3) : $pingText;
+    if (is_numeric($pingValue) && (float) $pingValue >= 0) {
+        $pingMs = (float) $pingValue * $pingUnit;
+        $pingText = number_format($pingMs, 1, '.', '');
+        $pingSum += $pingMs;
         $pingCount++;
+    } else {
+        $pingText = '—';
     }
-    $connTime    = $peer['conntime']       ?? time();
+    $connTime    = (int) ($peer['conntime'] ?? 0);
     $startHeight = $peer['startingheight'] ?? '';
-    $lastRecv    = $peer['lastrecv']       ?? time();
-    $lastSend    = $peer['lastsend']       ?? time();
+    $lastActivity = max((int) ($peer['lastrecv'] ?? 0), (int) ($peer['lastsend'] ?? 0));
     $bytesRecv   = round(($peer['bytesrecv'] ?? 0) / 1024, 1);
     $bytesSent   = round(($peer['bytessent'] ?? 0) / 1024, 1);
     $heightText  = $isZano && !isset($peer['currentheight']) && !isset($peer['synced_blocks']) ? '—' : (string) (int) $height;
-    $sinceText   = $isZano && !isset($peer['conntime']) ? '—' : $conv->datetoa2($connTime);
-    $lastText    = $isZano && !isset($peer['lastrecv']) && !isset($peer['lastsend'])
-        ? '—' : $conv->datetoa2(max($lastRecv, $lastSend));
+    // datetoa2 returns a tooltip span. Only pass numeric timestamps to it.
+    $sinceHtml   = $connTime > 0 ? $conv->datetoa2($connTime) : '—';
+    $lastHtml    = $lastActivity > 0 ? $conv->datetoa2($lastActivity) : '—';
     $serviceText = $isZano ? (!empty($peer['inbound']) ? 'Inbound' : 'Outbound') : ($peer['services'] ?? '');
     $removeUrl   = Yii::$app->urlManager->createUrl([
         'admin/coinpeer-remove', 'id' => $coin->id, 'node' => $node,
     ]);
 
     $peers[] = compact(
-        'node', 'peerVer', 'height', 'outOfSync', 'connTime', 'startHeight',
-        'lastRecv', 'lastSend', 'bytesRecv', 'bytesSent', 'removeUrl', 'peer',
-        'heightText', 'sinceText', 'lastText', 'serviceText'
+        'node', 'peerVer', 'height', 'outOfSync', 'startHeight',
+        'bytesRecv', 'bytesSent', 'removeUrl', 'peer',
+        'heightText', 'pingText', 'sinceHtml', 'lastHtml', 'serviceText'
     );
 }
 
 $localVersion  = $conv->formatWalletVersion($coin);
 $addNodeAction = Yii::$app->urlManager->createUrl(['admin/coinpeer-add', 'id' => $coin->id]);
 $peerCount     = count($peers);
-$avgPing       = $pingCount ? round($pingSum / $pingCount, 1) . ' ms' : '—';
+$avgPing       = $pingCount ? number_format($pingSum / $pingCount, 1, '.', '') . ' ms' : '—';
 $connections   = (is_array($info) || is_object($info))
     ? (int) (($info['connections'] ?? $peerCount)) : $peerCount;
 $walletLinks   = str_replace(
@@ -352,7 +358,7 @@ $walletLinks   = str_replace(
                 <th title="Peer address">Address</th>
                 <th>Version</th>
                 <th>Height</th>
-                <th title="<?= Html::encode($pingTitle) ?>">Ping</th>
+                <th title="<?= Html::encode($pingTitle) ?>">Ping (ms)</th>
                 <th><?= $isZano ? 'Direction' : 'Services' ?></th>
                 <th>Since</th>
                 <th>Last</th>
@@ -365,10 +371,10 @@ $walletLinks   = str_replace(
                 <td class="mono"><?= Html::encode($p['node']) ?></td>
                 <td class="mono"><?= Html::encode($p['peerVer'] !== '' ? $p['peerVer'] : ($isZano ? '—' : '')) ?></td>
                 <td class="num <?= $p['outOfSync'] ? 'cp-red' : '' ?>"><?= Html::encode($p['heightText']) ?></td>
-                <td class="num"><?= Html::encode($p['peer']['pingtime'] ?? ($isZano ? '—' : '')) ?></td>
+                <td class="num"><?= Html::encode($p['pingText']) ?></td>
                 <td class="mono muted"><?= Html::encode($p['serviceText']) ?></td>
-                <td class="muted"><?= Html::encode($p['sinceText']) ?><?php if ($p['startHeight'] !== ''): ?> (<?= (int) $p['startHeight'] ?>)<?php endif ?></td>
-                <td class="muted"><?= Html::encode($p['lastText']) ?></td>
+                <td class="muted"><?= $p['sinceHtml'] ?><?php if ($p['startHeight'] !== ''): ?> (<?= (int) $p['startHeight'] ?>)<?php endif ?></td>
+                <td class="muted"><?= $p['lastHtml'] ?></td>
                 <td class="num">
                     <?= ($p['bytesRecv'] + $p['bytesSent']) ? Html::encode("{$p['bytesRecv']} / {$p['bytesSent']}") : ($isZano ? '—' : '') ?>
                 </td>
@@ -474,7 +480,7 @@ $this->registerJs("
         <th class="small">Address</th>
         <th class="small">Version</th>
         <th class="small text-end">Height</th>
-        <th class="small text-end" title="<?= Html::encode($pingTitle) ?>">Ping</th>
+        <th class="small text-end" title="<?= Html::encode($pingTitle) ?>">Ping (ms)</th>
         <th class="small"><?= $isZano ? 'Direction' : 'Services' ?></th>
         <th class="small">Since</th>
         <th class="small">Last</th>
@@ -489,15 +495,15 @@ $this->registerJs("
         <td class="small text-end tabular-nums <?= $p['outOfSync'] ? 'text-danger fw-bold' : '' ?>">
             <?= Html::encode($p['heightText']) ?>
         </td>
-        <td class="small text-end font-monospace"><?= Html::encode($p['peer']['pingtime'] ?? ($isZano ? '—' : '')) ?></td>
+        <td class="small text-end font-monospace"><?= Html::encode($p['pingText']) ?></td>
         <td class="small font-monospace text-muted"><?= Html::encode($p['serviceText']) ?></td>
         <td class="small text-muted text-nowrap">
-            <?= Html::encode($p['sinceText']) ?>
+            <?= $p['sinceHtml'] ?>
             <?php if ($p['startHeight'] !== ''): ?>
             <span class="text-muted">(<?= (int) $p['startHeight'] ?>)</span>
             <?php endif ?>
         </td>
-        <td class="small text-muted text-nowrap"><?= Html::encode($p['lastText']) ?></td>
+        <td class="small text-muted text-nowrap"><?= $p['lastHtml'] ?></td>
         <td class="small text-end font-monospace">
             <?= ($p['bytesRecv'] + $p['bytesSent']) ? Html::encode("{$p['bytesRecv']} / {$p['bytesSent']}") : ($isZano ? '—' : '') ?>
         </td>
@@ -591,7 +597,7 @@ Yii::$app->ViewUtils->JavascriptReady("
         <th class="px-3 py-2.5 text-left">Address</th>
         <th class="px-3 py-2.5 text-left">Version</th>
         <th class="px-3 py-2.5 text-right">Height</th>
-        <th class="px-3 py-2.5 text-right" title="<?= Html::encode($pingTitle) ?>">Ping</th>
+        <th class="px-3 py-2.5 text-right" title="<?= Html::encode($pingTitle) ?>">Ping (ms)</th>
         <th class="px-3 py-2.5 text-left"><?= $isZano ? 'Direction' : 'Services' ?></th>
         <th class="px-3 py-2.5 text-left">Since</th>
         <th class="px-3 py-2.5 text-left">Last</th>
@@ -618,19 +624,19 @@ Yii::$app->ViewUtils->JavascriptReady("
             <?php endif ?>
         </td>
         <td class="px-3 py-2 text-right font-mono tabular-nums text-gray-500 dark:text-gray-400">
-            <?= Html::encode($p['peer']['pingtime'] ?? ($isZano ? '—' : '')) ?>
+            <?= Html::encode($p['pingText']) ?>
         </td>
         <td class="px-3 py-2 font-mono text-gray-400 dark:text-gray-500">
             <?= Html::encode($p['serviceText']) ?>
         </td>
         <td class="px-3 py-2 text-gray-400 dark:text-gray-500 whitespace-nowrap">
-            <?= Html::encode($p['sinceText']) ?>
+            <?= $p['sinceHtml'] ?>
             <?php if ($p['startHeight'] !== ''): ?>
             <span class="text-gray-300 dark:text-gray-600">(<?= (int) $p['startHeight'] ?>)</span>
             <?php endif ?>
         </td>
         <td class="px-3 py-2 text-gray-400 dark:text-gray-500 whitespace-nowrap">
-            <?= Html::encode($p['lastText']) ?>
+            <?= $p['lastHtml'] ?>
         </td>
         <td class="px-3 py-2 text-right font-mono tabular-nums text-gray-500 dark:text-gray-400">
             <?= ($p['bytesRecv'] + $p['bytesSent']) ? Html::encode("{$p['bytesRecv']} / {$p['bytesSent']}") : ($isZano ? '—' : '') ?>
