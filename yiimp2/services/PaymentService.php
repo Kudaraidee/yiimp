@@ -243,6 +243,10 @@ class PaymentService
             ->orderBy(['balance' => SORT_DESC])
             ->all();
 
+        // MCA has 100 units per coin. Truncate at ledger precision so dust stays credited.
+        $isMca = $coin->symbol === 'MCA' && $coin->algo === 'mercahash';
+        $mcaAmount = static fn($balance) => intdiv((int) round($balance * 1e8), 1000000) / 100;
+
         // Coins that do not support sendmany or have a payout_max cap
         $sendToAddressCoins = ['BITC','BNODE','BOD','DIME','BTCRY','IOTS','ECC','ADOT','SAPP','CURVE','CBE','PEPEW'];
         $useSendToAddress   = $isGeth || $remote->type === 'Zano' || !empty($coin->payout_max) || in_array($coin->symbol, $sendToAddressCoins, true);
@@ -256,6 +260,10 @@ class PaymentService
 
                 $amount = (float) $user->balance;
                 while ($user->balance > $minPayout && $amount > $minPayout) {
+                    if ($isMca) {
+                        $amount = $mcaAmount(min($amount, $user->balance));
+                        if ($amount <= 0) break;
+                    }
                     Yii::info("{$coin->symbol} sendtoaddress {$user->username} {$amount}", __CLASS__);
                     $tx = $remote->sendtoaddress($user->username, round($amount, 8));
 
@@ -308,6 +316,10 @@ class PaymentService
 
         foreach ($users as $user) {
             $amount = round((float) $user->balance, $coin->symbol === 'MBC' ? 2 : 8);
+            if ($isMca) {
+                $amount = $mcaAmount($amount);
+                if ($amount <= 0) continue;
+            }
             $totalToPay += $amount;
             $addresses[$user->username] = $amount;
 
@@ -330,8 +342,11 @@ class PaymentService
             $coef       = 0.5;
             $totalToPay = $totalToPay * $coef;
             foreach ($addresses as $k => $v) {
-                $addresses[$k] = $v * $coef;
+                $addresses[$k] = $isMca ? $mcaAmount($v * $coef) : $v * $coef;
+                if ($isMca && !$addresses[$k]) unset($addresses[$k]);
             }
+            if (!$addresses) return;
+            if ($isMca) $totalToPay = array_sum($addresses);
             if ((float) ($info['balance'] ?? 0) - $txfee < $totalToPay) {
                 return;
             }
@@ -361,7 +376,7 @@ class PaymentService
 
         set_time_limit(120);
 
-        $account = $coin->account ?? '';
+        $account = $isMca ? '' : ($coin->account ?? '');
         $siteName = defined('YIIMP_SITE_NAME') ? YIIMP_SITE_NAME : 'Yiimp';
 
         // NEB broadcast happens through neb-wallet. Confirm the txid before
@@ -457,7 +472,7 @@ class PaymentService
 
             $amountFailed = 0.0;
 
-            if ($coin->symbol === 'CHC') {
+            if ($coin->symbol === 'CHC' || $isMca) {
                 foreach ($failed as $p) {
                     $amountFailed += (float) $p->amount;
                 }

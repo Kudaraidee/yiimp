@@ -44,6 +44,23 @@ $limited   = (!$coinId && $userCount === 100);
 ?>
 
 <?php if ($isLegacy): ?>
+<?php
+// Native coin amounts cannot be summed across currencies as BTC.
+$queueTotal = static function (string $field) use ($rows, $conv): string {
+    $bySymbol = [];
+    foreach ($rows as $row) {
+        $amount = (float) ($field === 'balance' ? $row['user']->balance : $row[$field]);
+        if (!$amount) continue;
+        $unit = $row['rowCoin']->symbol ?? ('#' . $row['user']->coinid);
+        $bySymbol[$unit] = ($bySymbol[$unit] ?? 0) + $amount;
+    }
+    $lines = [];
+    foreach ($bySymbol as $unit => $amount) {
+        $lines[] = Html::encode($conv->bitcoinvaluetoa($amount) . ' ' . $unit);
+    }
+    return $lines ? implode('<br>', $lines) : '0';
+};
+?>
 <!-- ══════════════════════════════════════════════════════════════════════════
      LEGACY
      ══════════════════════════════════════════════════════════════════════════ -->
@@ -55,17 +72,17 @@ $limited   = (!$coinId && $userCount === 100);
     </div>
     <div class="admn-kpi">
         <span class="k-label">Balances</span>
-        <span class="k-value">₿ <?= Html::encode($conv->bitcoinvaluetoa($totalBalance)) ?></span>
+        <span class="k-value"><?= $queueTotal('balance') ?></span>
         <span class="k-sub">owed to miners</span>
     </div>
     <div class="admn-kpi warn">
         <span class="k-label">Immature</span>
-        <span class="k-value">₿ <?= Html::encode($conv->bitcoinvaluetoa($totalImmature)) ?></span>
+        <span class="k-value"><?= $queueTotal('rawImmature') ?></span>
         <span class="k-sub">not yet cleared</span>
     </div>
     <div class="admn-kpi <?= $totalFailed > 0 ? 'warn' : 'good' ?>">
         <span class="k-label">Failed</span>
-        <span class="k-value">₿ <?= Html::encode($conv->bitcoinvaluetoa($totalFailed)) ?></span>
+        <span class="k-value"><?= $queueTotal('rawFailed') ?></span>
         <span class="k-sub">needs restoration</span>
     </div>
 </div>

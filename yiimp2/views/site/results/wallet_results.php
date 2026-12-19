@@ -63,13 +63,24 @@ $confirmed_raw   = $util->convert_earnings_user($user, 'status=1');
 $unconfirmed_raw = $util->convert_earnings_user($user, 'status=0');
 $total_unsold    = $confirmed_raw + $unconfirmed_raw;
 
-$total_paid_raw  = (float) $cache->getOrSet("wallet_total_paid-{$user->id}", function () use ($user) {
-    return (new \yii\db\Query())->select(['SUM(amount)'])->from('payouts')->where(['account_id' => $user->id])->scalar() ?: 0.0;
-}, 120);
+$mcaWallet = $isLegacy && $refcoin && $refcoin->symbol === 'MCA' && $refcoin->algo === 'mercahash';
+$unsettled = 0.0;
+if ($mcaWallet) {
+    // The backend debits before sendmany. An attempt without a txid is still owed.
+    $totals = (new \yii\db\Query())->from('payouts')->where(['account_id' => $user->id])
+        ->select(["SUM(IF(IFNULL(tx,'') = '', amount, 0)) AS outstanding",
+                  "SUM(IF(IFNULL(tx,'') <> '', amount, 0)) AS paid"])->one();
+    $unsettled = (float) $totals['outstanding'];
+    $total_paid_raw = (float) $totals['paid'];
+} else {
+    $total_paid_raw = (float) $cache->getOrSet("wallet_total_paid-{$user->id}", function () use ($user) {
+        return (new \yii\db\Query())->select(['SUM(amount)'])->from('payouts')->where(['account_id' => $user->id])->scalar() ?: 0.0;
+    }, 120);
+}
 
 $balance      = (float) $user->balance;
-$total_unpaid = $balance + $total_unsold;
-$total_earned = $total_unsold + $balance + $total_paid_raw;
+$total_unpaid = $balance + $total_unsold + $unsettled;
+$total_earned = $total_unpaid + $total_paid_raw;
 
 // ── Last 15 payouts ───────────────────────────────────────────────────────────
 $payoutLimit = 15;
@@ -79,7 +90,7 @@ $payouts = Payouts::find()
     ->limit($payoutLimit)
     ->all();
 
-$payoutTotal = array_sum(array_map(fn($p) => (float) $p->amount, $payouts));
+$payoutTotal = array_sum(array_map(fn($p) => $mcaWallet && !$p->tx ? 0 : (float) $p->amount, $payouts));
 $payout24h   = $payoutTotal; // retained for the adminlte/tailwind layout branches
 
 // ── Extra payouts ─────────────────────────────────────────────────────────────
@@ -214,11 +225,14 @@ $fmtUsdt = function ($v) {
 <table class="dataGrid2">
 <thead><tr><th>Found</th><th>Amount</th><th class="wl-left">Transaction</th></tr></thead>
 <tbody>
-<?php foreach ($payouts as $p): ?>
+<?php foreach ($payouts as $p):
+    $missingTx = $mcaWallet && !$p->tx;
+    $status = $missingTx ? ($p->errmsg ? 'failed' : 'pending') : 'paid';
+?>
 <tr>
-    <td title="<?= Html::encode(date('Y-m-d H:i:s', (int) $p->time)) ?> UTC"><span class="wl-val"><?= Html::encode(strip_tags($conv->datetoa2($p->time))) ?> ago</span><span class="wl-cap">paid</span></td>
+    <td title="<?= Html::encode(date('Y-m-d H:i:s', (int) $p->time)) ?> UTC"><span class="wl-val"><?= Html::encode(strip_tags($conv->datetoa2($p->time))) ?> ago</span><span class="wl-cap"><?= $status ?></span></td>
     <td><span class="wl-val"><?= Html::encode($conv->bitcoinvaluetoa($p->amount)) ?></span><span class="wl-cap"><?= Html::encode($sym) ?></span></td>
-    <td class="wl-left"><span class="wl-val" style="font-size:10px;"><?= $payoutLink($p, 30) ?></span></td>
+    <td class="wl-left"><span class="wl-val" style="font-size:10px;"><?= $missingTx ? 'No TXID' : $payoutLink($p, 30) ?></span></td>
 </tr>
 <?php endforeach; if (!$payouts): ?>
 <tr><td colspan="3" class="wl-empty">No Payouts Found</td></tr>

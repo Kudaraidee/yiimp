@@ -68,6 +68,11 @@ function BackendCoinPayments($coin)
 
 	$users = getdbolist('db_accounts', "balance>$min_payout AND (payout_threshold IS NULL OR balance>payout_threshold) AND coinid={$coin->id} and !is_locked ORDER BY balance DESC");
 
+	// MCA has 100 units per coin. Truncate at ledger precision so dust stays credited.
+	$is_mca = $coin->symbol === 'MCA' && $coin->algo === 'mercahash';
+	$mca_amount = static function ($balance) {
+		return intdiv((int) round($balance * 1e8), 1000000) / 100;
+	};
 	// todo: enhance/detect payout_max from normal sendmany error
 	if($remote->type === 'Zano' || $is_geth || $coin->symbol == 'BITC' || $coin->symbol == 'BNODE' || $coin->symbol == 'BOD' || $coin->symbol == 'DIME' || $coin->symbol == 'BTCRY' || $coin->symbol == 'IOTS' || $coin->symbol == 'ECC' || $coin->symbol == 'ADOT' || $coin->symbol == 'SAPP' || $coin->symbol == 'CURVE' || $coin->symbol == 'CBE' || $coin->symbol == 'PEPEW' || !empty($coin->payout_max))
 	{
@@ -79,6 +84,10 @@ function BackendCoinPayments($coin)
 			$amount = $user->balance;
 			while($user->balance > $min_payout && $amount > $min_payout)
 			{
+				if ($is_mca) {
+					$amount = $mca_amount(min($amount, $user->balance));
+					if ($amount <= 0) break;
+				}
 				debuglog("$coin->symbol sendtoaddress $user->username $amount");
 				$tx = $remote->sendtoaddress($user->username, round($amount, 8));
 				if(!$tx)
@@ -122,8 +131,10 @@ function BackendCoinPayments($coin)
 
 	foreach($users as $user)
 	{
-		$total_to_pay += round($user->balance, 8);
-		$addresses[$user->username] = round($user->balance, 8);
+		$amount = $is_mca ? $mca_amount($user->balance) : round($user->balance, 8);
+		if ($is_mca && $amount <= 0) continue;
+		$total_to_pay += $amount;
+		$addresses[$user->username] = $amount;
 		// transaction xxx has too many sigops: 1035 > 1000
 		if ($coin->symbol == 'DCR' && count($addresses) > 990) {
 			debuglog("payment: more than 990 {$coin->symbol} users to pay, limit to top balances...");
@@ -154,8 +165,11 @@ function BackendCoinPayments($coin)
 		$coef = 0.5; // so pay half for now...
 		$total_to_pay = $total_to_pay * $coef;
 		foreach ($addresses as $key => $val) {
-			$addresses[$key] = $val * $coef;
+			$addresses[$key] = $is_mca ? $mca_amount($val * $coef) : $val * $coef;
+			if ($is_mca && !$addresses[$key]) unset($addresses[$key]);
 		}
+		if (!$addresses) return;
+		if ($is_mca) $total_to_pay = array_sum($addresses);
 		// still not possible, skip payment
 		if ($wallet_balance-$txfee < $total_to_pay)
 			return;
@@ -190,7 +204,7 @@ function BackendCoinPayments($coin)
 	debuglog("paying $total_to_pay {$coin->symbol}");
 
 	// NEB uses neb-wallet; broadcast first so a CLI failure cannot debit users.
-	$account = $coin->account;
+	$account = $is_mca ? '' : $coin->account;
 	$tx = null;
 	if ($is_neb) {
 		if (!$coin->txmessage)
@@ -279,7 +293,7 @@ function BackendCoinPayments($coin)
 		$amount_failed = 0.0;
 		$failed = getdbolist('db_payouts', "account_id=:uid AND IFNULL(tx,'') = '' ORDER BY time", array(':uid'=>$user->id));
 		if (!empty($failed)) {
-			if ($coin->symbol == 'CHC') {
+			if ($coin->symbol == 'CHC' || $is_mca) {
 				// tx made but payment rpc timed out
 				foreach ($failed as $payout) $amount_failed += floatval($payout->amount);
 				$notice = "payment: Found buggy payout without tx for {$user->username}!! $amount_failed {$coin->symbol}";
