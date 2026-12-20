@@ -8,6 +8,7 @@ use yii\console\ExitCode;
 use app\models\Coins;
 use app\models\Blocks;
 use app\components\rpc\WalletRPC;
+use app\services\BlockService;
 
 /**
  * Coin management and diagnostics.
@@ -224,6 +225,7 @@ class CoinController extends Controller
                 $date = date('Y-m-d H:i', $tx['time'] ?? 0);
                 $this->stdout("{$date} missed block {$height}: " . json_encode($tx) . "\n");
                 if ($startHeight > 0 && $height >= $startHeight) {
+                    $finder = BlockService::findBlockFinder((int) $coin->id, $height, (int) ($tx['time'] ?? 0), $coin->algo);
                     $db->createCommand()->insert('blocks', [
                         'coin_id'   => $coin->id,
                         'height'    => $height,
@@ -232,6 +234,8 @@ class CoinController extends Controller
                         'algo'      => $coin->algo,
                         'blockhash' => $tx['blockhash'] ?? '',
                         'txhash'    => $tx['txid'] ?? '',
+                        'userid'    => $finder['userid'] ?? null,
+                        'workerid'  => $finder['workerid'] ?? null,
                     ])->execute();
                     $this->stdout("Added new block at height {$height}\n");
                 }

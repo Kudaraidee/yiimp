@@ -31,6 +31,39 @@ class BlockService
     // -------------------------------------------------------------------------
 
     /**
+     * Resolve the miner that found a block from the shares of the winning round.
+     *
+     * Shares carry blocknumber = template height, which becomes the block
+     * height. Ordering by share_diff picks the share that met the network
+     * target (not merely the highest assigned difficulty). Older rounds where
+     * the stratum did not tag the height fall back to shares before block time.
+     *
+     * @return array{userid:int,workerid:int}|null
+     */
+    public static function findBlockFinder(int $coinId, int $height, int $time, ?string $algo = null): ?array
+    {
+        $db = Yii::$app->db;
+        $finder = $db->createCommand(
+            'SELECT userid, workerid FROM shares
+             WHERE coinid=:coin AND blocknumber=:h AND valid=1 AND userid>0
+             ORDER BY share_diff DESC, difficulty DESC LIMIT 1',
+            [':coin' => $coinId, ':h' => $height]
+        )->queryOne();
+        if (!$finder && $algo !== null) {
+            $finder = $db->createCommand(
+                'SELECT userid, workerid FROM shares
+                 WHERE coinid=:coin AND algo=:algo AND valid=1 AND userid>0 AND time<=:t
+                 ORDER BY share_diff DESC, difficulty DESC LIMIT 1',
+                [':coin' => $coinId, ':algo' => $algo, ':t' => $time]
+            )->queryOne();
+        }
+        if (!$finder) {
+            return null;
+        }
+        return ['userid' => (int) $finder['userid'], 'workerid' => (int) $finder['workerid']];
+    }
+
+    /**
      * Distribute the reward for a confirmed block among miners proportionally
      * to their submitted shares. Handles both shared-pool and solo mining.
      *
@@ -341,15 +374,24 @@ class BlockService
             $block->confirmations = $tx['confirmations'] ?? 0;
             $block->price         = $coin->price;
 
-            // Back-fill workerid from the highest-difficulty share at block time.
+            // Back-fill the finder for blocks inserted by the missed-block
+            // recovery path (category "new"), then fill workerid if missing.
+            $finder = self::findBlockFinder((int) $block->coin_id, (int) $block->height, (int) $block->time, $coin->algo);
+            if (empty($block->userid) && $finder) {
+                $block->userid = $finder['userid'];
+            }
             if (empty($block->workerid) && $block->userid > 0) {
-                $wid = Yii::$app->db->createCommand(
-                    'SELECT workerid FROM shares
-                     WHERE userid=:uid AND coinid=:cid AND valid=1 AND time<=:t
-                     ORDER BY difficulty DESC LIMIT 1',
-                    [':uid' => $block->userid, ':cid' => $block->coin_id, ':t' => $block->time]
-                )->queryScalar();
-                $block->workerid = $wid ?: null;
+                if ($finder && $finder['userid'] === (int) $block->userid) {
+                    $block->workerid = $finder['workerid'];
+                } else {
+                    $wid = Yii::$app->db->createCommand(
+                        'SELECT workerid FROM shares
+                         WHERE userid=:uid AND coinid=:cid AND valid=1 AND time<=:t
+                         ORDER BY share_diff DESC, difficulty DESC LIMIT 1',
+                        [':uid' => $block->userid, ':cid' => $block->coin_id, ':t' => $block->time]
+                    )->queryScalar();
+                    $block->workerid = $wid ?: null;
+                }
             }
 
             if (!$block->save()) {
@@ -618,19 +660,13 @@ class BlockService
                 $newBlock->algo       = $coin->algo;
 
                 // Wallet scans do not know which worker found the block. Recover
-                // the finder from the highest-difficulty valid share in the round
-                // so the web page can show it. Stratum-injected blocks already
-                // have userid/workerid and are left alone.
+                // the finder from the winning round's shares. Stratum-injected
+                // blocks already have userid/workerid and are left alone.
                 if (empty($newBlock->userid)) {
-                    $finder = $db->createCommand(
-                        'SELECT userid, workerid FROM shares
-                         WHERE coinid=:coin AND algo=:algo AND valid=1 AND time<=:t
-                         ORDER BY difficulty DESC LIMIT 1',
-                        [':coin' => $coin->id, ':algo' => $coin->algo, ':t' => $txTime]
-                    )->queryOne();
+                    $finder = self::findBlockFinder($coin->id, (int) $blockExt['height'], (int) $txTime, $coin->algo);
                     if ($finder) {
-                        $newBlock->userid   = (int) $finder['userid'];
-                        $newBlock->workerid = (int) $finder['workerid'];
+                        $newBlock->userid   = $finder['userid'];
+                        $newBlock->workerid = $finder['workerid'];
                     }
                 }
 
