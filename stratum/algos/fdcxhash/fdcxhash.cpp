@@ -84,7 +84,7 @@ namespace FDCXHash {
 		mix = cache[index % num_cache_items];
 		mix.word32s[0] ^= seed;
 				
-		keccak(mix.word64s, 512, mix.bytes, 64);
+		fdcxhash_keccak(mix.word64s, 512, mix.bytes, 64);
 		
 	    }
 
@@ -97,7 +97,7 @@ namespace FDCXHash {
 	    }
 
 	    inline hash512 final() noexcept { 
-	    	keccak(mix.word64s, 512, mix.bytes, 64);
+	    	fdcxhash_keccak(mix.word64s, 512, mix.bytes, 64);
 	    	return mix; 
 	    }
 	};
@@ -182,10 +182,10 @@ namespace FDCXHash {
 	void hash(uint8_t * output, const fdcxhash_context * ctx, const uint8_t * header, uint64_t header_size) noexcept {
 		hash512 seed; 
 	   
-		blake3_hasher hasher;
-		blake3_hasher_init(&hasher);
-		blake3_hasher_update(&hasher, header, header_size);
-		blake3_hasher_finalize(&hasher, seed.bytes, 64);
+		fdcxhash_blake3_hasher hasher;
+		fdcxhash_blake3_hasher_init(&hasher);
+		fdcxhash_blake3_hasher_update(&hasher, header, header_size);
+		fdcxhash_blake3_hasher_finalize(&hasher, seed.bytes, 64);
 				
 		const hash256 mix_hash = fdcxhash_kernel(*ctx, seed);
 	    
@@ -195,9 +195,9 @@ namespace FDCXHash {
 
 		if (!output) output = static_cast<uint8_t*>(std::calloc(1, 32));
 
-		blake3_hasher_init(&hasher);
-		blake3_hasher_update(&hasher, final_data, 64 + 32);
-		blake3_hasher_finalize(&hasher, output, 32);
+		fdcxhash_blake3_hasher_init(&hasher);
+		fdcxhash_blake3_hasher_update(&hasher, final_data, 64 + 32);
+		fdcxhash_blake3_hasher_finalize(&hasher, output, 32);
 	}
 	
 	inline hash512 bitwise_xor(const hash512& x, const hash512& y) noexcept {
@@ -209,11 +209,11 @@ namespace FDCXHash {
 	
 	void build_light_cache( hash512 cache[], int num_items, const hash256& seed) noexcept {
 		hash512 item;
-		keccak(item.word64s, 512, seed.bytes, sizeof(seed));
+		fdcxhash_keccak(item.word64s, 512, seed.bytes, sizeof(seed));
 		cache[0] = item;
 		
 		for (int i = 1; i < num_items; ++i) {
-			keccak(item.word64s, 512, item.bytes, sizeof(item));
+			fdcxhash_keccak(item.word64s, 512, item.bytes, sizeof(item));
 			cache[i] = item;
 		}
 
@@ -229,7 +229,7 @@ namespace FDCXHash {
 			    const uint32_t w = static_cast<uint32_t>(num_items + (i - 1)) % index_limit;
 
 			    const hash512 x = bitwise_xor(cache[v], cache[w]);			    
-			    keccak(cache[i].word64s, 512, x.bytes, sizeof(x));
+			    fdcxhash_keccak(cache[i].word64s, 512, x.bytes, sizeof(x));
 			    
 			}
 		}

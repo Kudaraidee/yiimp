@@ -12,3 +12,7 @@ Local changes:
 - Renamed the `FishHash` namespace/API/files to `FDCXHash` / `fdcxhash.*`.
 - Coin-specific light-cache seed.
 - Build: `FDCXHash.cpp` compiles as C++, `3rdParty/*.c` as C (project enables both languages); `blake3.c` guards the `blake3_neon.c` include behind `BLAKE3_USE_NEON` to build on non-ARM.
+- Symbol prefixes to avoid collisions inside the yiimp stratum binary: the
+  vendored Keccak entry point is `fdcxhash_keccak` (cryptonight already owns
+  `keccak`) and every BLAKE3 identifier is `fdcxhash_blake3_*` (the shared
+  `third_party/blake3` copy used by XelisV2 already owns `blake3_*`).

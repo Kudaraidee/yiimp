@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-void keccak(uint64_t* out, size_t bits, const uint8_t* data, size_t size);
+void fdcxhash_keccak(uint64_t* out, size_t bits, const uint8_t* data, size_t size);
 
 #ifdef __cplusplus
 }

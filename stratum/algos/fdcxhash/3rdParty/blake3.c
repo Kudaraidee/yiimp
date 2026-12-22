@@ -3,16 +3,16 @@
 #include <string.h>
 
 #include "blake3.h"
-#include "blake3_impl.h"
-#include "blake3_dispatch.c"
-#include "blake3_portable.c"
+#include "fdcxhash_blake3_impl.h"
+#include "fdcxhash_blake3_dispatch.c"
+#include "fdcxhash_blake3_portable.c"
 #if BLAKE3_USE_NEON == 1
-#include "blake3_neon.c"
+#include "fdcxhash_blake3_neon.c"
 #endif
 
-const char *blake3_version(void) { return BLAKE3_VERSION_STRING; }
+const char *fdcxhash_blake3_version(void) { return BLAKE3_VERSION_STRING; }
 
-INLINE void chunk_state_init(blake3_chunk_state *self, const uint32_t key[8],
+INLINE void chunk_state_init(fdcxhash_blake3_chunk_state *self, const uint32_t key[8],
                              uint8_t flags) {
   memcpy(self->cv, key, BLAKE3_KEY_LEN);
   self->chunk_counter = 0;
@@ -22,7 +22,7 @@ INLINE void chunk_state_init(blake3_chunk_state *self, const uint32_t key[8],
   self->flags = flags;
 }
 
-INLINE void chunk_state_reset(blake3_chunk_state *self, const uint32_t key[8],
+INLINE void chunk_state_reset(fdcxhash_blake3_chunk_state *self, const uint32_t key[8],
                               uint64_t chunk_counter) {
   memcpy(self->cv, key, BLAKE3_KEY_LEN);
   self->chunk_counter = chunk_counter;
@@ -31,12 +31,12 @@ INLINE void chunk_state_reset(blake3_chunk_state *self, const uint32_t key[8],
   self->buf_len = 0;
 }
 
-INLINE size_t chunk_state_len(const blake3_chunk_state *self) {
+INLINE size_t chunk_state_len(const fdcxhash_blake3_chunk_state *self) {
   return (BLAKE3_BLOCK_LEN * (size_t)self->blocks_compressed) +
          ((size_t)self->buf_len);
 }
 
-INLINE size_t chunk_state_fill_buf(blake3_chunk_state *self,
+INLINE size_t chunk_state_fill_buf(fdcxhash_blake3_chunk_state *self,
                                    const uint8_t *input, size_t input_len) {
   size_t take = BLAKE3_BLOCK_LEN - ((size_t)self->buf_len);
   if (take > input_len) {
@@ -48,7 +48,7 @@ INLINE size_t chunk_state_fill_buf(blake3_chunk_state *self,
   return take;
 }
 
-INLINE uint8_t chunk_state_maybe_start_flag(const blake3_chunk_state *self) {
+INLINE uint8_t chunk_state_maybe_start_flag(const fdcxhash_blake3_chunk_state *self) {
   if (self->blocks_compressed == 0) {
     return CHUNK_START;
   } else {
@@ -86,7 +86,7 @@ INLINE output_t make_output(const uint32_t input_cv[8],
 INLINE void output_chaining_value(const output_t *self, uint8_t cv[32]) {
   uint32_t cv_words[8];
   memcpy(cv_words, self->input_cv, 32);
-  blake3_compress_in_place(cv_words, self->block, self->block_len,
+  fdcxhash_blake3_compress_in_place(cv_words, self->block, self->block_len,
                            self->counter, self->flags);
   store_cv_words(cv, cv_words);
 }
@@ -97,7 +97,7 @@ INLINE void output_root_bytes(const output_t *self, uint64_t seek, uint8_t *out,
   size_t offset_within_block = seek % 64;
   uint8_t wide_buf[64];
   while (out_len > 0) {
-    blake3_compress_xof(self->input_cv, self->block, self->block_len,
+    fdcxhash_blake3_compress_xof(self->input_cv, self->block, self->block_len,
                         output_block_counter, self->flags | ROOT, wide_buf);
     size_t available_bytes = 64 - offset_within_block;
     size_t memcpy_len;
@@ -114,14 +114,14 @@ INLINE void output_root_bytes(const output_t *self, uint64_t seek, uint8_t *out,
   }
 }
 
-INLINE void chunk_state_update(blake3_chunk_state *self, const uint8_t *input,
+INLINE void chunk_state_update(fdcxhash_blake3_chunk_state *self, const uint8_t *input,
                                size_t input_len) {
   if (self->buf_len > 0) {
     size_t take = chunk_state_fill_buf(self, input, input_len);
     input += take;
     input_len -= take;
     if (input_len > 0) {
-      blake3_compress_in_place(
+      fdcxhash_blake3_compress_in_place(
           self->cv, self->buf, BLAKE3_BLOCK_LEN, self->chunk_counter,
           self->flags | chunk_state_maybe_start_flag(self));
       self->blocks_compressed += 1;
@@ -131,7 +131,7 @@ INLINE void chunk_state_update(blake3_chunk_state *self, const uint8_t *input,
   }
 
   while (input_len > BLAKE3_BLOCK_LEN) {
-    blake3_compress_in_place(self->cv, input, BLAKE3_BLOCK_LEN,
+    fdcxhash_blake3_compress_in_place(self->cv, input, BLAKE3_BLOCK_LEN,
                              self->chunk_counter,
                              self->flags | chunk_state_maybe_start_flag(self));
     self->blocks_compressed += 1;
@@ -144,7 +144,7 @@ INLINE void chunk_state_update(blake3_chunk_state *self, const uint8_t *input,
   input_len -= take;
 }
 
-INLINE output_t chunk_state_output(const blake3_chunk_state *self) {
+INLINE output_t chunk_state_output(const fdcxhash_blake3_chunk_state *self) {
   uint8_t block_flags =
       self->flags | chunk_state_maybe_start_flag(self) | CHUNK_END;
   return make_output(self->cv, self->buf, self->buf_len, self->chunk_counter,
@@ -188,7 +188,7 @@ INLINE size_t compress_chunks_parallel(const uint8_t *input, size_t input_len,
     chunks_array_len += 1;
   }
 
-  blake3_hash_many(chunks_array, chunks_array_len,
+  fdcxhash_blake3_hash_many(chunks_array, chunks_array_len,
                    BLAKE3_CHUNK_LEN / BLAKE3_BLOCK_LEN, key, chunk_counter,
                    true, flags, CHUNK_START, CHUNK_END, out);
 
@@ -196,7 +196,7 @@ INLINE size_t compress_chunks_parallel(const uint8_t *input, size_t input_len,
   // chunk (meaning the empty message) is a different codepath.
   if (input_len > input_position) {
     uint64_t counter = chunk_counter + (uint64_t)chunks_array_len;
-    blake3_chunk_state chunk_state;
+    fdcxhash_blake3_chunk_state chunk_state;
     chunk_state_init(&chunk_state, key, flags);
     chunk_state.chunk_counter = counter;
     chunk_state_update(&chunk_state, &input[input_position],
@@ -231,7 +231,7 @@ INLINE size_t compress_parents_parallel(const uint8_t *child_chaining_values,
     parents_array_len += 1;
   }
 
-  blake3_hash_many(parents_array, parents_array_len, 1, key,
+  fdcxhash_blake3_hash_many(parents_array, parents_array_len, 1, key,
                    0, // Parents always use counter 0.
                    false, flags | PARENT,
                    0, // Parents have no start flags.
@@ -266,7 +266,7 @@ INLINE size_t compress_parents_parallel(const uint8_t *child_chaining_values,
 // Why not just have the caller split the input on the first update(), instead
 // of implementing this special rule? Because we don't want to limit SIMD or
 // multi-threading parallelism for that update().
-static size_t blake3_compress_subtree_wide(const uint8_t *input,
+static size_t fdcxhash_blake3_compress_subtree_wide(const uint8_t *input,
                                            size_t input_len,
                                            const uint32_t key[8],
                                            uint64_t chunk_counter,
@@ -275,7 +275,7 @@ static size_t blake3_compress_subtree_wide(const uint8_t *input,
   // when it is 1. If this implementation adds multi-threading in the future,
   // this gives us the option of multi-threading even the 2-chunk case, which
   // can help performance on smaller platforms.
-  if (input_len <= blake3_simd_degree() * BLAKE3_CHUNK_LEN) {
+  if (input_len <= fdcxhash_blake3_simd_degree() * BLAKE3_CHUNK_LEN) {
     return compress_chunks_parallel(input, input_len, key, chunk_counter, flags,
                                     out);
   }
@@ -294,7 +294,7 @@ static size_t blake3_compress_subtree_wide(const uint8_t *input,
   // account for the special case of returning 2 outputs when the SIMD degree
   // is 1.
   uint8_t cv_array[2 * MAX_SIMD_DEGREE_OR_2 * BLAKE3_OUT_LEN];
-  size_t degree = blake3_simd_degree();
+  size_t degree = fdcxhash_blake3_simd_degree();
   if (left_input_len > BLAKE3_CHUNK_LEN && degree == 1) {
     // The special case: We always use a degree of at least two, to make
     // sure there are two outputs. Except, as noted above, at the chunk
@@ -306,9 +306,9 @@ static size_t blake3_compress_subtree_wide(const uint8_t *input,
 
   // Recurse! If this implementation adds multi-threading support in the
   // future, this is where it will go.
-  size_t left_n = blake3_compress_subtree_wide(input, left_input_len, key,
+  size_t left_n = fdcxhash_blake3_compress_subtree_wide(input, left_input_len, key,
                                                chunk_counter, flags, cv_array);
-  size_t right_n = blake3_compress_subtree_wide(
+  size_t right_n = fdcxhash_blake3_compress_subtree_wide(
       right_input, right_input_len, key, right_chunk_counter, flags, right_cvs);
 
   // The special case again. If simd_degree=1, then we'll have left_n=1 and
@@ -343,7 +343,7 @@ INLINE void compress_subtree_to_parent_node(
 #endif
 
   uint8_t cv_array[MAX_SIMD_DEGREE_OR_2 * BLAKE3_OUT_LEN];
-  size_t num_cvs = blake3_compress_subtree_wide(input, input_len, key,
+  size_t num_cvs = fdcxhash_blake3_compress_subtree_wide(input, input_len, key,
                                                 chunk_counter, flags, cv_array);
   assert(num_cvs <= MAX_SIMD_DEGREE_OR_2);
 
@@ -364,36 +364,36 @@ INLINE void compress_subtree_to_parent_node(
   memcpy(out, cv_array, 2 * BLAKE3_OUT_LEN);
 }
 
-INLINE void hasher_init_base(blake3_hasher *self, const uint32_t key[8],
+INLINE void hasher_init_base(fdcxhash_blake3_hasher *self, const uint32_t key[8],
                              uint8_t flags) {
   memcpy(self->key, key, BLAKE3_KEY_LEN);
   chunk_state_init(&self->chunk, key, flags);
   self->cv_stack_len = 0;
 }
 
-void blake3_hasher_init(blake3_hasher *self) { hasher_init_base(self, IV, 0); }
+void fdcxhash_blake3_hasher_init(fdcxhash_blake3_hasher *self) { hasher_init_base(self, IV, 0); }
 
-void blake3_hasher_init_keyed(blake3_hasher *self,
+void fdcxhash_blake3_hasher_init_keyed(fdcxhash_blake3_hasher *self,
                               const uint8_t key[BLAKE3_KEY_LEN]) {
   uint32_t key_words[8];
   load_key_words(key, key_words);
   hasher_init_base(self, key_words, KEYED_HASH);
 }
 
-void blake3_hasher_init_derive_key_raw(blake3_hasher *self, const void *context,
+void fdcxhash_blake3_hasher_init_derive_key_raw(fdcxhash_blake3_hasher *self, const void *context,
                                        size_t context_len) {
-  blake3_hasher context_hasher;
+  fdcxhash_blake3_hasher context_hasher;
   hasher_init_base(&context_hasher, IV, DERIVE_KEY_CONTEXT);
-  blake3_hasher_update(&context_hasher, context, context_len);
+  fdcxhash_blake3_hasher_update(&context_hasher, context, context_len);
   uint8_t context_key[BLAKE3_KEY_LEN];
-  blake3_hasher_finalize(&context_hasher, context_key, BLAKE3_KEY_LEN);
+  fdcxhash_blake3_hasher_finalize(&context_hasher, context_key, BLAKE3_KEY_LEN);
   uint32_t context_key_words[8];
   load_key_words(context_key, context_key_words);
   hasher_init_base(self, context_key_words, DERIVE_KEY_MATERIAL);
 }
 
-void blake3_hasher_init_derive_key(blake3_hasher *self, const char *context) {
-  blake3_hasher_init_derive_key_raw(self, context, strlen(context));
+void fdcxhash_blake3_hasher_init_derive_key(fdcxhash_blake3_hasher *self, const char *context) {
+  fdcxhash_blake3_hasher_init_derive_key_raw(self, context, strlen(context));
 }
 
 // As described in hasher_push_cv() below, we do "lazy merging", delaying
@@ -406,7 +406,7 @@ void blake3_hasher_init_derive_key(blake3_hasher *self, const char *context) {
 // that doesn't require us to retain the subtree size of the CV on top of the
 // stack. The principle is the same: each CV that should remain in the stack is
 // represented by a 1-bit in the total number of chunks (or bytes) so far.
-INLINE void hasher_merge_cv_stack(blake3_hasher *self, uint64_t total_len) {
+INLINE void hasher_merge_cv_stack(fdcxhash_blake3_hasher *self, uint64_t total_len) {
   size_t post_merge_stack_len = (size_t)popcnt(total_len);
   while (self->cv_stack_len > post_merge_stack_len) {
     uint8_t *parent_node =
@@ -449,7 +449,7 @@ INLINE void hasher_merge_cv_stack(blake3_hasher *self, uint64_t total_len) {
 // merging with each of them separately, so that the second CV will always
 // remain unmerged. (That also helps us support extendable output when we're
 // hashing an input all-at-once.)
-INLINE void hasher_push_cv(blake3_hasher *self, uint8_t new_cv[BLAKE3_OUT_LEN],
+INLINE void hasher_push_cv(fdcxhash_blake3_hasher *self, uint8_t new_cv[BLAKE3_OUT_LEN],
                            uint64_t chunk_counter) {
   hasher_merge_cv_stack(self, chunk_counter);
   memcpy(&self->cv_stack[self->cv_stack_len * BLAKE3_OUT_LEN], new_cv,
@@ -457,12 +457,12 @@ INLINE void hasher_push_cv(blake3_hasher *self, uint8_t new_cv[BLAKE3_OUT_LEN],
   self->cv_stack_len += 1;
 }
 
-void blake3_hasher_update(blake3_hasher *self, const void *input,
+void fdcxhash_blake3_hasher_update(fdcxhash_blake3_hasher *self, const void *input,
                           size_t input_len) {
   // Explicitly checking for zero avoids causing UB by passing a null pointer
   // to memcpy. This comes up in practice with things like:
   //   std::vector<uint8_t> v;
-  //   blake3_hasher_update(&hasher, v.data(), v.size());
+  //   fdcxhash_blake3_hasher_update(&hasher, v.data(), v.size());
   if (input_len == 0) {
     return;
   }
@@ -530,7 +530,7 @@ void blake3_hasher_update(blake3_hasher *self, const void *input,
     // chunk by itself. Otherwise, compress the subtree into a pair of CVs.
     uint64_t subtree_chunks = subtree_len / BLAKE3_CHUNK_LEN;
     if (subtree_len <= BLAKE3_CHUNK_LEN) {
-      blake3_chunk_state chunk_state;
+      fdcxhash_blake3_chunk_state chunk_state;
       chunk_state_init(&chunk_state, self->key, self->chunk.flags);
       chunk_state.chunk_counter = self->chunk.chunk_counter;
       chunk_state_update(&chunk_state, input_bytes, subtree_len);
@@ -559,24 +559,24 @@ void blake3_hasher_update(blake3_hasher *self, const void *input,
   // stack doesn't contain any unmerged pairs. The remaining input means we
   // know these merges are non-root. This merge loop isn't strictly necessary
   // here, because hasher_push_chunk_cv already does its own merge loop, but it
-  // simplifies blake3_hasher_finalize below.
+  // simplifies fdcxhash_blake3_hasher_finalize below.
   if (input_len > 0) {
     chunk_state_update(&self->chunk, input_bytes, input_len);
     hasher_merge_cv_stack(self, self->chunk.chunk_counter);
   }
 }
 
-void blake3_hasher_finalize(const blake3_hasher *self, uint8_t *out,
+void fdcxhash_blake3_hasher_finalize(const fdcxhash_blake3_hasher *self, uint8_t *out,
                             size_t out_len) {
-  blake3_hasher_finalize_seek(self, 0, out, out_len);
+  fdcxhash_blake3_hasher_finalize_seek(self, 0, out, out_len);
 }
 
-void blake3_hasher_finalize_seek(const blake3_hasher *self, uint64_t seek,
+void fdcxhash_blake3_hasher_finalize_seek(const fdcxhash_blake3_hasher *self, uint64_t seek,
                                  uint8_t *out, size_t out_len) {
   // Explicitly checking for zero avoids causing UB by passing a null pointer
   // to memcpy. This comes up in practice with things like:
   //   std::vector<uint8_t> v;
-  //   blake3_hasher_finalize(&hasher, v.data(), v.size());
+  //   fdcxhash_blake3_hasher_finalize(&hasher, v.data(), v.size());
   if (out_len == 0) {
     return;
   }
@@ -589,7 +589,7 @@ void blake3_hasher_finalize_seek(const blake3_hasher *self, uint64_t seek,
   }
   // If there are any bytes in the chunk state, finalize that chunk and do a
   // roll-up merge between that chunk hash and every subtree in the stack. In
-  // this case, the extra merge loop at the end of blake3_hasher_update
+  // this case, the extra merge loop at the end of fdcxhash_blake3_hasher_update
   // guarantees that none of the subtrees in the stack need to be merged with
   // each other first. Otherwise, if there are no bytes in the chunk state,
   // then the top of the stack is a chunk hash, and we start the merge from
@@ -615,7 +615,7 @@ void blake3_hasher_finalize_seek(const blake3_hasher *self, uint64_t seek,
   output_root_bytes(&output, seek, out, out_len);
 }
 
-void blake3_hasher_reset(blake3_hasher *self) {
+void fdcxhash_blake3_hasher_reset(fdcxhash_blake3_hasher *self) {
   chunk_state_reset(&self->chunk, self->key, 0);
   self->cv_stack_len = 0;
 }
