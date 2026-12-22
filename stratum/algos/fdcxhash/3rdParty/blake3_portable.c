@@ -1,4 +1,4 @@
-#include "fdcxhash_blake3_impl.h"
+#include "blake3_impl.h"
 #include <string.h>
 #include "stdio.h"
 

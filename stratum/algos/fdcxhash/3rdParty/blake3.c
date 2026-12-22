@@ -3,11 +3,11 @@
 #include <string.h>
 
 #include "blake3.h"
-#include "fdcxhash_blake3_impl.h"
-#include "fdcxhash_blake3_dispatch.c"
-#include "fdcxhash_blake3_portable.c"
+#include "blake3_impl.h"
+#include "blake3_dispatch.c"
+#include "blake3_portable.c"
 #if BLAKE3_USE_NEON == 1
-#include "fdcxhash_blake3_neon.c"
+#include "blake3_neon.c"
 #endif
 
 const char *fdcxhash_blake3_version(void) { return BLAKE3_VERSION_STRING; }
