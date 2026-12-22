@@ -33,6 +33,9 @@ SOURCES_MERCAHASH=algos/mercahash/mercahash.cpp
 SOURCES_NEBHASH_C=algos/nebhash/blake3_shared.c algos/nebhash/chacha8.c algos/nebhash/nebhash2.c algos/nebhash/shares.c
 SOURCES_NEBHASH_CPP=protocol/nebhash/work.cpp
 SOURCES_NEBHASH=$(SOURCES_NEBHASH_C) $(SOURCES_NEBHASH_CPP)
+SOURCES_FDCXHASH_C=algos/fdcxhash/3rdParty/keccak.c algos/fdcxhash/3rdParty/blake3.c
+SOURCES_FDCXHASH_CPP=algos/fdcxhash/fdcxhash.cpp algos/fdcxhash/fdcxhash_stratum.cpp
+SOURCES_FDCXHASH=$(SOURCES_FDCXHASH_C) $(SOURCES_FDCXHASH_CPP)
 
 CFLAGS += -DHAVE_CURL
 include arch.mk
@@ -41,7 +44,7 @@ SOURCES += rpc_curl.cpp
 #LDCURL = $(shell /usr/bin/pkg-config --static --libs libcurl)
 #LDFLAGS += $(LDCURL)
 
-OBJECTS=$(SOURCES:.cpp=.o) $(SOURCES_KAWPOW:.cpp=.o) $(SOURCES_MERAKI_C:.c=.o) $(SOURCES_MERAKI_CPP:.cpp=.o) $(SOURCES_ZANO_C:.c=.o) $(SOURCES_ZANO_CPP:.cpp=.o) $(SOURCES_ETHASH:.cpp=.o) $(SOURCES_XHASH_C:.c=.o) $(SOURCES_XHASH_CPP:.cpp=.o) $(SOURCES_RANDOMSCASH:.cpp=.o) $(SOURCES_HOMESCRYPT:.cpp=.o) $(SOURCES_NEBHASH_C:.c=.o) $(SOURCES_NEBHASH_CPP:.cpp=.o) $(SOURCES_MERCAHASH:.cpp=.o)
+OBJECTS=$(SOURCES:.cpp=.o) $(SOURCES_KAWPOW:.cpp=.o) $(SOURCES_MERAKI_C:.c=.o) $(SOURCES_MERAKI_CPP:.cpp=.o) $(SOURCES_ZANO_C:.c=.o) $(SOURCES_ZANO_CPP:.cpp=.o) $(SOURCES_ETHASH:.cpp=.o) $(SOURCES_XHASH_C:.c=.o) $(SOURCES_XHASH_CPP:.cpp=.o) $(SOURCES_RANDOMSCASH:.cpp=.o) $(SOURCES_HOMESCRYPT:.cpp=.o) $(SOURCES_NEBHASH_C:.c=.o) $(SOURCES_NEBHASH_CPP:.cpp=.o) $(SOURCES_MERCAHASH:.cpp=.o) $(SOURCES_FDCXHASH_C:.c=.o) $(SOURCES_FDCXHASH_CPP:.cpp=.o)
 OUTPUT=stratum
 
 CODEDIR1=algos
@@ -90,6 +93,7 @@ $(SOURCES_MERAKI): stratum.h meraki/hash.h meraki/helpers.hpp meraki/meraki.h me
 $(SOURCES_ZANO): stratum.h zano/hash.h zano/helpers.hpp zano/zano.h zano/lib/zano/zano.hpp zano/lib/zano/progpow.hpp zano/lib/zano/attributes.h zano/lib/zano/support/attributes.h
 $(SOURCES_ETHASH): stratum.h ethash/params.h ethash/context.h ethash/engine.h ethash/work.h
 $(SOURCES_XHASH): stratum.h xhash/libxhash/include/xhash/xhash.h xhash/libxhash/include/xhash/xhash.hpp
+$(SOURCES_FDCXHASH_CPP): stratum.h algos/fdcxhash/fdcxhash.h algos/fdcxhash/fdcxhash_stratum.h
 
 # HomeScrypt v1.2 consensus needs exact IEEE-754 fmaf rounding: no FMA
 # contraction or fast-math for it

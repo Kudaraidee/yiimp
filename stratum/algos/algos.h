@@ -115,5 +115,6 @@
 #include "algos/misc/skydoge.h"
 #include "algos/equihash/equihash.h"
 #include "algos/misc/flex.h"
+#include "algos/fdcxhash/fdcxhash_stratum.h"
 #include "algos/misc/rinhash.h"
 #include "algos/misc/soterg.h"
