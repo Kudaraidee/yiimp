@@ -83,6 +83,7 @@ extern bool is_meraki;
 extern bool is_ethash;
 extern bool is_etchash;
 extern bool is_randomscash;
+extern bool is_fdcxhash;
 extern bool is_homescrypt;
 extern bool is_mercahash;
 extern bool is_nebhash;

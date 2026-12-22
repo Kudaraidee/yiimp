@@ -322,7 +322,7 @@ YAAMP_JOB_TEMPLATE *coind_create_template(YAAMP_COIND *coind)
 		// Kiiro Core requires explicit segwit rule support in the GBT request.
 		STRFMT(params, "[{\"mode\":\"template\",\"rules\":[\"segwit\"]},\"%s\"]", coind->wallet);
 	}
-	else if (is_randomscash || is_emberpow) {
+	else if (is_randomscash || is_emberpow || is_fdcxhash) {
 		strcpy(params, "[{\"rules\":[\"segwit\"]}]");
 	}
 	else if (is_homescrypt) {

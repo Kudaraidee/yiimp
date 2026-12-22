@@ -13,6 +13,11 @@
 
 #include <cstring>
 
+extern "C" int fdcxhash_init(void)
+{
+	return FDCXHash::get_context(false) != nullptr;
+}
+
 extern "C" void fdcxhash_hash(const char *input, char *output, uint32_t len)
 {
 	if (!output)

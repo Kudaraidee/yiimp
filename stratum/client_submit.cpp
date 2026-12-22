@@ -602,7 +602,10 @@ static void client_do_submit(YAAMP_CLIENT *client, YAAMP_JOB *job, YAAMP_JOB_VAL
 				strcpy(hash1, submitvalues->block_hash_hex);
 			}
 
-			const char *block_hash = (is_randomscash || is_dcr) ? submitvalues->block_hash_be : submitvalues->hash_be;
+			// FDCX uses FDCXHash for consensus PoW, but the block ID is the
+			// SHA256d hash of the 80-byte header. hash1 already carries that.
+			const char *block_hash = is_fdcxhash ? hash1 :
+				((is_randomscash || is_dcr) ? submitvalues->block_hash_be : submitvalues->hash_be);
 
 			block_add(client->userid, client->workerid, coind->id, templ->height,
 				target_to_diff_coin(coin_target, coind->powlimit_bits - ((is_equihash)? 0 : 16)),
@@ -617,7 +620,10 @@ static void client_do_submit(YAAMP_CLIENT *client, YAAMP_JOB *job, YAAMP_JOB_VAL
 			// RandomScash has a SHA256d block ID distinct from its PoW
 			// commitment. A successful submitblock already verifies acceptance;
 			// persist the actual finder without depending on a daemon notifier.
-			if(is_randomscash || !strcmp(coind->lastnotifyhash, block_hash)) {
+			// Like RandomScash, FDCX's block ID differs from the PoW hash.
+			// A successful submitblock already verifies acceptance, so confirm
+			// the block with the SHA256d ID without requiring blocknotify.
+			if(is_randomscash || is_fdcxhash || !strcmp(coind->lastnotifyhash, block_hash)) {
 				block_confirm(coind->id, block_hash);
 			}
 
