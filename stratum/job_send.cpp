@@ -281,8 +281,9 @@ void job_resend(YAAMP_CLIENT *client, YAAMP_JOB *job, int gen)
 void job_send_jobid(YAAMP_CLIENT *client, int jobid)
 {
 	YAAMP_JOB *job = (YAAMP_JOB *)object_find(&g_list_job, jobid, true);
-	if(!job)
+	if(!job || job->deleted)
 	{
+		if(job) object_unlock(job);
 		job_send_last(client);
 		return;
 	}

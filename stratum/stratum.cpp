@@ -534,7 +534,7 @@ int main(int argc, char **argv)
 
 		object_prune(&g_list_coind, coind_delete);
 		object_prune(&g_list_remote, remote_delete);
-		object_prune(&g_list_job, job_delete);
+		job_prune();
 		object_prune(&g_list_client, client_delete);
 		object_prune(&g_list_block, block_delete);
 		object_prune(&g_list_worker, worker_delete);

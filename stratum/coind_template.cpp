@@ -924,6 +924,7 @@ bool coind_create_job(YAAMP_COIND *coind, bool force)
 
 	coind->job->status = JOB_STATUS_ACTIVE;
 	coind->job->jobage = time(NULL);
+	coind->job->deleted_at = 0;
 
 	sprintf(coind->job->name, "%s", coind->symbol);
 

@@ -2,6 +2,7 @@
 #include "stratum.h"
 
 #define MAX_JOBAGE 120
+#define FDCX_JOB_KEEPAGE 300
 #define EVR_JOB_KEEPAGE 600
 // NEB jobs expire on the node after 300 s; keep late shares verifiable.
 #define NEB_JOB_KEEPAGE 330
@@ -297,7 +298,10 @@ void job_check_status() {
 				job->status,
 				job->deleted);
 */
-		// check status
+		// A new template can retire a job while a share for it is still in
+		// flight. Keep FDCXHash's retired jobs around briefly so those shares
+		// reach the "stale job, ignored" path instead of "Invalid job id".
+		if (job->deleted) continue;
 		if (job->status != JOB_STATUS_WAITING) { continue; }
 
 		// todo: add timeout for jobs
@@ -329,6 +333,40 @@ void job_check_status() {
 		}
 
 	}
+	g_list_job.Leave();
+}
+
+void job_prune()
+{
+	const time_t now = time(NULL);
+
+	g_list_job.Enter();
+	for(CLI li = g_list_job.first; li && g_list_job.count > 0; )
+	{
+		CLI todel = li;
+		YAAMP_JOB *job = (YAAMP_JOB *)li->data;
+		li = li->next;
+
+		if(!job) continue;
+
+		if(job->deleted && !job->lock_count)
+		{
+			if(is_fdcxhash)
+			{
+				if(!job->deleted_at) job->deleted_at = now;
+				if(now - job->deleted_at < FDCX_JOB_KEEPAGE)
+					continue;
+			}
+
+			job_delete(job);
+			todel->data = NULL;
+			g_list_job.Delete(todel);
+		}
+
+		else if(job->lock_count && job->unlock)
+			job->lock_count--;
+	}
+
 	g_list_job.Leave();
 }
 ////////////////////////////////////////////////////////////////////////
@@ -476,6 +514,10 @@ void job_log_statistic()
 	{
 		YAAMP_JOB *job = (YAAMP_JOB *)li->data;
 		if (!job) continue;
+
+		// FDCX keeps deleted jobs briefly so late shares resolve as stale;
+		// those jobs may legitimately still be locked by a concurrent submit.
+		if (is_fdcxhash) continue;
 
 		if ((job->deleted) && (job->lock_count)) {
 			count_locked_deleted++;

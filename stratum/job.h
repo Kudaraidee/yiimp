@@ -170,6 +170,7 @@ public:
 
 	int status;
 	time_t jobage;
+	time_t deleted_at;
 
 	bool remote_subids[YAAMP_JOB_MAXSUBIDS];
 };
@@ -207,6 +208,7 @@ bool job_can_mine(YAAMP_JOB *job);
 void job_reset_clients(YAAMP_JOB *job=NULL);
 bool job_has_free_client();
 void job_check_status();
+void job_prune();
 
 //YAAMP_JOB_TEMPLATE *job_create_template(YAAMP_COIND *coind);
 //void job_create_last(YAAMP_COIND *coind, bool force=false);
