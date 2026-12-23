@@ -80,12 +80,6 @@ class ConversionUtils extends Component
 				return $difficulty * 65535.0 / (262143.0 * 65536.0);
 			return $difficulty;
 		}
-		// FDCX: stratum C++ reports block difficulty in FDCX scale
-		// (powlimit_bits=24), which is ~256× the Bitcoin scale used by
-		// shares.difficulty. Rescale so effort reads correctly.
-		if (($coin->algo ?? '') === 'fdcxhash') {
-			return $difficulty * (0xFFFFFFFFFF / 0x0000FFFF00000000);
-		}
 		return $difficulty;
 	}
 
