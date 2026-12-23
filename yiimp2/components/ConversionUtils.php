@@ -84,7 +84,7 @@ class ConversionUtils extends Component
 		// (powlimit_bits=24), which is ~256× the Bitcoin scale used by
 		// shares.difficulty. Rescale so effort reads correctly.
 		if (($coin->algo ?? '') === 'fdcxhash') {
-			return $difficulty * ((0xffffffffffffffff >> 24) / 0x0000ffff00000000);
+			return $difficulty * (0xFFFFFFFFFF / 0x0000FFFF00000000);
 		}
 		return $difficulty;
 	}
